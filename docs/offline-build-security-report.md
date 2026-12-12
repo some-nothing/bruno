@@ -43,30 +43,23 @@ secrets 規則屬於需登入的 Pro 規則，OSS 掃描只回報位置，不顯
 
 這些 native 套件在離線 build 中不會被編譯（`--ignore-scripts`；`npmRebuild: false`），也不在 mac arm64 app 的執行路徑上。
 
-### npm audit（全部 90：critical 3、high 13、moderate 63、low 11）
+### npm audit
 
-下表為 `bruno-app` / `bruno-electron` 的 production 依賴閉包中的 critical / high，並標註各自是否隨 app 出貨（以 `npm ls --omit=dev` 閉包與 `npm explain` 判定）：
+原始 v4.4.0 lockfile：critical 3、high 13、moderate 63、low 11（共 90）。
 
-| 嚴重度 | 套件（lock 版本） | 問題 | 是否進 mac app |
-|---|---|---|---|
-| critical | `simple-git` 3.32.3 | RCE（GHSA-hffm-xvc3-vprc 等），修正版 3.36.0 | 是（main process，Git 功能） |
-| critical | `cross-spawn` 7.0.6 | Windows 批次檔 command injection | 是，但只影響 Windows |
-| high | `extract-zip` 2.0.1 | symlink path traversal，無修正版 | 是（main process） |
-| high | `ws` 8.21.3 | pong 記憶體耗盡 DoS，修正版 8.23.2 | 是（main process） |
-| high | `@faker-js/faker` 9.9.0 | `helpers.fake` 任意程式碼執行，修正版 10.6.0 | 是（經 `@usebruno/requests` / `@usebruno/common`） |
-| high | `follow-redirects` 1.16.1 | sensitive header 處理 | 是（axios 相依） |
-| high | `dompurify` 3.4.17 | SAFE_FOR_TEMPLATES bypass，修正版 3.5.1 | 是（renderer bundle，富文字編輯器） |
-| high | `decode-uri-component` 0.2.2、`query-string` 7.1.3 | DoS | 是（renderer bundle，`bruno-app` 直接依賴 `query-string`） |
-| high | `tar` 7.5.22 | symlink containment bypass | 否：僅在 build 工具鏈（electron-builder）與 optional 的 `canvas`（pdfjs-dist） |
-| high | `@mapbox/node-pre-gyp` 1.0.11 | 見 audit 輸出 | 否：僅 optional 的 `canvas` |
+**已升級處理**（細節與驗證見 `docs/offline-build.md` 2.1）：`simple-git` 3.32.3→4.3.0（critical RCE）、`cross-spawn`（critical，Windows）、`ws`、`dompurify`、`follow-redirects`、`tar`→8.1.7、`extract-zip`（無修正版，改用 `adm-zip`）、`query-string` / `decode-uri-component`（改用內建 `URLSearchParams`）等。
 
-審核提示：`@usebruno/cli` <3.2.0 的 critical 是針對 npm 已發佈套件的 advisory，本專案是 workspace 原始碼（`packages/bruno-cli`），不是從 registry 安裝，且不在 Electron app 內，屬誤判。
+升級後：critical 1、high 1、moderate 63、low 10（共 75）。
+
+- critical 1：`@usebruno/cli`，audit 把 workspace 原始碼誤判成已發佈套件，誤判。
+- high 1：`@faker-js/faker` 9.9.0。修正版為純 ESM，會讓 CJS 程式靜默失效；有漏洞的 `helpers.fake` 專案內未被呼叫。
+- moderate / low：`glob`、`minimatch`、`css-what`、`i18next`、`uuid`、`elliptic`、`@ai-sdk/provider-utils` 等，修正需跨大版本或為純 ESM；其餘多數只是「相依套件有 advisory」的傳遞標記。
 
 ## Lockfile 完整性
 
 `package-lock.json` 共 2700 筆 registry 套件，其中 **1580 筆沒有 `integrity` 欄位**（多數也沒有 `resolved`）。
 npm 對這些項目無法驗證下載內容的雜湊，只能信任 registry / proxy。受限環境建議：以內部 registry 為唯一來源、以 `vendor/npm-packages.txt` 做版本核對，或在受控環境重新產生含 integrity 的 lockfile。
 
-## 本報告未變更依賴
+## 依賴處置
 
-沒有修改 `package.json` 依賴，也沒有改任何鎖定的版本；`package-lock.json` 只為有 advisory 的 28 個版本補上 `resolved` / `integrity`（見 `docs/offline-build.md` 2.1）。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
+依賴已依上述方式升級，並以 Jest 測試與建置驗證；剩餘 13 個仍有 advisory 的版本隨 repo 附 tarball，見 `docs/offline-build.md` 2.1。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
