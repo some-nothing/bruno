@@ -49,10 +49,10 @@ secrets 規則屬於需登入的 Pro 規則，OSS 掃描只回報位置，不顯
 
 **已升級處理**（細節與驗證見 `docs/offline-build.md` 2.1）：`simple-git` 3.32.3→4.3.0（critical RCE）、`cross-spawn`（critical，Windows）、`ws`、`dompurify`、`follow-redirects`、`tar`→8.1.7、`extract-zip`（無修正版，改用 `adm-zip`）、`query-string` / `decode-uri-component`（改用內建 `URLSearchParams`）等。
 
-升級後：critical 1、high 1、moderate 63、low 10（共 75）。
+升級後：critical 1、high 0、moderate 64、low 10（共 75）。
 
 - critical 1：`@usebruno/cli`，audit 把 workspace 原始碼誤判成已發佈套件，誤判。
-- high 1：`@faker-js/faker` 9.9.0。修正版為純 ESM，會讓 CJS 程式靜默失效；有漏洞的 `helpers.fake` 專案內未被呼叫。
+- `@faker-js/faker` 9.9.0（GHSA-qxc2-j82w-r537）：`helpers.fake` 會被 `$random*` 動態變數與 faker 內部 pattern 使用，無法移除。修正版 10.x 為純 ESM 不能用，改用 repo 內修補版 `@usebruno/faker-patched@9.9.0-bruno.1`（封住原型鏈走訪，名稱與版本如實標示，非官方修正版），見 `docs/offline-build.md` 2.1。
 - moderate / low：`glob`、`minimatch`、`css-what`、`i18next`、`uuid`、`elliptic`、`@ai-sdk/provider-utils` 等，修正需跨大版本或為純 ESM；其餘多數只是「相依套件有 advisory」的傳遞標記。
 
 ## Lockfile 完整性
@@ -62,4 +62,4 @@ npm 對這些項目無法驗證下載內容的雜湊，只能信任 registry / p
 
 ## 依賴處置
 
-依賴已依上述方式升級，並以 Jest 測試與建置驗證；剩餘 13 個仍有 advisory 的版本隨 repo 附 tarball，見 `docs/offline-build.md` 2.1。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
+依賴已依上述方式升級，並以 Jest 測試與建置驗證；剩餘 12 個仍有 advisory 的版本隨 repo 附 tarball，見 `docs/offline-build.md` 2.1。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
