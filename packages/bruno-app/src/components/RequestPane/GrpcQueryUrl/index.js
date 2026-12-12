@@ -55,7 +55,6 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
   const methodDropdownRef = useRef(null);
   const protoDropdownRef = useRef(null);
   const latestReflectionRequestIdRef = useRef(0);
-  const loadedMethodsUrlRef = useRef(null);
 
   const protoFileManagement = useProtoFileManagement(collection, protoFilePath);
   const reflectionManagement = useReflectionManagement(item, collection);
@@ -89,38 +88,17 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     dispatch(saveRequest(item.uid, collection.uid));
   };
 
-  const setLoadedMethods = (methods, resolvedUrl = null) => {
-    loadedMethodsUrlRef.current = resolvedUrl;
-    setGrpcMethods(methods);
-  };
+  const handleReflection = async (url, isManualRefresh = false) => {
+    const requestId = ++latestReflectionRequestIdRef.current;
+    const { methods, error, fromCache } = await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh);
+    if (requestId !== latestReflectionRequestIdRef.current) return;
 
-  const reconcileSelectedMethod = (methods) => {
-    if (!methods || methods.length === 0) return;
-
-    const currentMethod = selectedGrpcMethod && methods.find((method) => method.path === selectedGrpcMethod.path);
-    if (!currentMethod) {
-      setSelectedGrpcMethod(null);
-      onMethodSelect({ path: '', type: '' });
-      return;
-    }
-
-    setSelectedGrpcMethod({
-      path: currentMethod.path,
-      type: currentMethod.type
-    });
-  };
-
-  const applyReflectionResult = ({ methods, error, fromCache, resolvedUrl }) => {
     if (error) {
       toast.error(`Failed to load gRPC methods: ${error.message || 'Unknown error'}`);
-
-      if (resolvedUrl !== loadedMethodsUrlRef.current) {
-        setLoadedMethods([]);
-      }
       return;
     }
 
-    setLoadedMethods(methods, resolvedUrl);
+    setGrpcMethods(methods);
     setProtoFilePath('');
     setIsReflectionMode(true);
 
@@ -138,22 +116,21 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
       toast.success(`Loaded ${methods.length} gRPC methods from reflection`);
     }
 
-    reconcileSelectedMethod(methods);
-  };
-
-  // A reflection claims the latest slot when it starts; a result arriving after a newer
-  // claim is dropped.
-  const claimLatestReflectionSlot = () => {
-    const requestId = ++latestReflectionRequestIdRef.current;
-    return (result) => {
-      if (requestId !== latestReflectionRequestIdRef.current) return;
-      applyReflectionResult(result);
-    };
-  };
-
-  const handleReflection = async (url, isManualRefresh = false) => {
-    const applyIfLatest = claimLatestReflectionSlot();
-    applyIfLatest(await reflectionManagement.loadMethodsFromReflection(url, isManualRefresh));
+    if (methods && methods.length > 0) {
+      const haveSelectedMethod = selectedGrpcMethod && methods.some((method) => method.path === selectedGrpcMethod.path);
+      if (!haveSelectedMethod) {
+        setSelectedGrpcMethod(null);
+        onMethodSelect({ path: '', type: '' });
+      } else if (selectedGrpcMethod) {
+        const currentMethod = methods.find((method) => method.path === selectedGrpcMethod.path);
+        if (currentMethod) {
+          setSelectedGrpcMethod({
+            path: selectedGrpcMethod.path,
+            type: currentMethod.type
+          });
+        }
+      }
+    }
   };
 
   const onUrlChange = (value) => {
@@ -181,7 +158,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
 
     if (!protoFilePath && value) {
       setIsReflectionMode(true);
-      reflectionManagement.scheduleReflection(finalUrl, claimLatestReflectionSlot());
+      reflectionManagement.scheduleReflection(finalUrl, handleReflection);
     }
   };
 
@@ -191,19 +168,33 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
     if (error) {
       console.error('Failed to load gRPC methods:', error);
       toast.error('Failed to load gRPC methods');
-      setLoadedMethods([]);
+      setGrpcMethods([]);
       return;
     }
 
     setProtoFilePath(filePath);
-    setLoadedMethods(methods);
+    setGrpcMethods(methods);
     setIsReflectionMode(false);
 
     if (!fromCache) {
       toast.success(`Loaded ${methods.length} gRPC methods from proto file`);
     }
 
-    reconcileSelectedMethod(methods);
+    if (methods && methods.length > 0) {
+      const haveSelectedMethod = selectedGrpcMethod && methods.some((method) => method.path === selectedGrpcMethod.path);
+      if (!haveSelectedMethod) {
+        setSelectedGrpcMethod(null);
+        onMethodSelect({ path: '', type: '' });
+      } else if (selectedGrpcMethod) {
+        const currentMethod = methods.find((method) => method.path === selectedGrpcMethod.path);
+        if (currentMethod) {
+          setSelectedGrpcMethod({
+            path: selectedGrpcMethod.path,
+            type: currentMethod.type
+          });
+        }
+      }
+    }
   };
 
   const handleGrpcurl = async (url) => {
@@ -282,7 +273,7 @@ const GrpcQueryUrl = ({ item, collection, handleRun }) => {
         handleReflection(url);
       }
     } else {
-      setLoadedMethods([]);
+      setGrpcMethods([]);
       setSelectedGrpcMethod(null);
       onMethodSelect({ path: '', type: '' });
     }

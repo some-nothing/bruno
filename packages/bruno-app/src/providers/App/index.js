@@ -5,22 +5,15 @@ import { refreshScreenWidth, hydrateSidebarState } from 'providers/ReduxStore/sl
 import ConfirmAppClose from './ConfirmAppClose';
 import MigrateCollectionToYmlModal from 'components/MigrateCollectionToYmlModal';
 import useIpcEvents from './useIpcEvents';
-import useTelemetry from './useTelemetry';
 import StyledWrapper from './StyledWrapper';
 import useOpenAPISyncPolling from './useOpenAPISyncPolling';
 import useChangelogOnUpdate from './useChangelogOnUpdate';
 import { version } from '../../../package.json';
 import { checkpoint, startBenchmarkFlush, stopBenchmarkFlush, flushEvents } from 'utils/benchmark';
-import { removeLocalStorageValue } from 'utils/common/localStorage';
-import { clearPersistedScope } from 'hooks/usePersistedState/PersistedScopeProvider';
-
-if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('bruno');
-clearPersistedScope();
 
 export const AppContext = React.createContext();
 
 export const AppProvider = (props) => {
-  useTelemetry({ version });
   useIpcEvents();
   useOpenAPISyncPolling();
   useChangelogOnUpdate();
@@ -30,7 +23,7 @@ export const AppProvider = (props) => {
     dispatch(refreshScreenWidth());
     dispatch(hydrateSidebarState());
     // v3.5.0 v4 migration tab state; feature was removed from main.
-    removeLocalStorageValue('v4-migration');
+    localStorage.removeItem('v4-migration');
   }, []);
 
   useEffect(() => {

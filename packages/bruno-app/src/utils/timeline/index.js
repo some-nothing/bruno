@@ -31,14 +31,3 @@ export const sentHeadersFromTimeline = (timeline) => {
   }
   return headers;
 };
-
-export const storedExchangeToTimelineEntry = ({ requestUid, collectionUid, itemUid, method, url, status, statusText, duration, size, createdAt }) => {
-  return {
-    type: 'request',
-    requestUid,
-    collectionUid,
-    itemUid,
-    timestamp: createdAt,
-    data: { request: { method, url }, response: { status, statusText, duration, size }, timestamp: createdAt }
-  };
-};

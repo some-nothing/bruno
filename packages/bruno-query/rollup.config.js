@@ -1,7 +1,7 @@
 const { nodeResolve } = require("@rollup/plugin-node-resolve");
 const commonjs = require("@rollup/plugin-commonjs");
 const typescript = require("@rollup/plugin-typescript");
-const dts = require("rollup-plugin-dts").default;
+const dts = require("rollup-plugin-dts");
 const terser = require("@rollup/plugin-terser").default;
 const peerDepsExternal = require('rollup-plugin-peer-deps-external');
 const os = require('os');
@@ -29,20 +29,15 @@ module.exports = [
         extensions: ['.css']
       }),
       commonjs(),
-      typescript({
-        tsconfig: "./tsconfig.json",
-        declaration: false,
-        declarationMap: false,
-        emitDeclarationOnly: false,
-      }),
+      typescript({ tsconfig: "./tsconfig.json" }),
       terser({
         maxWorkers: Math.max(1, os.availableParallelism())
       })
     ]
   },
   {
-    input: "src/index.ts",
+    input: "dist/esm/index.d.ts",
     output: [{ file: "dist/index.d.ts", format: "esm" }],
-    plugins: [dts()],
+    plugins: [dts.default()],
   }
 ];

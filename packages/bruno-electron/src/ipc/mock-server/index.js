@@ -1,9 +1,11 @@
-const { ipcMain, BrowserWindow } = require('electron');
-const { validateWorkspacePath } = require('../../utils/workspace-config');
-const { assertSpecSourceLinkable, browseMockServerSpec, readMockServerSpec } = require('./spec-source');
+const { ipcMain } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { getWorkspaceApiSpecs, validateWorkspacePath } = require('../../utils/workspace-config');
+const { parseAndValidateApiSpec } = require('../../utils/apiSpecs');
+const mockServer = require('../../app/mock-server/mock-server');
+const { buildMockResponsesFromSpec } = require('../../app/mock-server/mock-spec-routes');
 const {
-  mockServer,
-  buildMockResponsesFromSpec,
   appendMockResponses,
   cloneMockServerResponses,
   createEmptyMockResponse,
@@ -14,19 +16,34 @@ const {
   saveMockResponse,
   saveMockServer,
   setMockServerResponses
-} = require('@usebruno/mock-server');
+} = require('../../app/mock-server/mock-server-store');
 
 const getResponses = (location) => listMockResponses(location);
 
-const registerMockServerIpc = (mainWindow) => {
-  mockServer.setEmitter((channel, data) => {
-    const windows = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
-    const targetWindow = windows.find((win) => win === mainWindow) || windows[0];
+const readWorkspaceSpec = (workspacePath, specPath) => {
+  if (!specPath) {
+    throw new Error('API spec path is required.');
+  }
 
-    if (targetWindow && !targetWindow.isDestroyed()) {
-      targetWindow.webContents.send(channel, data);
-    }
-  });
+  validateWorkspacePath(workspacePath);
+
+  const resolvedPath = path.resolve(specPath);
+  const isRegisteredSpec = getWorkspaceApiSpecs(workspacePath)
+    .some((spec) => spec.path && path.resolve(spec.path) === resolvedPath);
+
+  if (!isRegisteredSpec) {
+    throw new Error('API spec is not registered in this workspace.');
+  }
+
+  if (!fs.existsSync(resolvedPath)) {
+    throw new Error('API spec file not found.');
+  }
+
+  return parseAndValidateApiSpec(fs.readFileSync(resolvedPath, 'utf8'));
+};
+
+const registerMockServerIpc = (mainWindow) => {
+  mockServer.setMainWindow(mainWindow);
 
   ipcMain.handle('renderer:mock-server-suggest-port', async (_event, payload = {}) => {
     try {
@@ -218,7 +235,6 @@ const registerMockServerIpc = (mainWindow) => {
       const { workspacePath, instance } = payload;
 
       validateWorkspacePath(workspacePath);
-      assertSpecSourceLinkable(workspacePath, instance);
 
       const savedInstance = saveMockServer(workspacePath, instance);
       return { success: true, instance: savedInstance };
@@ -266,14 +282,6 @@ const registerMockServerIpc = (mainWindow) => {
     }
   });
 
-  ipcMain.handle('renderer:mock-server-browse-spec', async () => {
-    try {
-      return { success: true, specPath: await browseMockServerSpec(mainWindow) };
-    } catch (err) {
-      return { success: false, error: err.message };
-    }
-  });
-
   ipcMain.handle('renderer:mock-server-build-spec-responses', async (_event, payload) => {
     try {
       const {
@@ -284,7 +292,7 @@ const registerMockServerIpc = (mainWindow) => {
         ...location
       } = payload;
 
-      const spec = readMockServerSpec({ ...location, workspacePath }, specPath);
+      const spec = readWorkspaceSpec(workspacePath || location.workspacePath, specPath);
       const generatedResponses = buildMockResponsesFromSpec(spec, { generateFromSchema: Boolean(generateFromSchema) });
 
       if (!persist) {

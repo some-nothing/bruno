@@ -8,7 +8,6 @@ const MockConfirmModal = ({
   onConfirm,
   onClose,
   confirmDisabled = false,
-  closeDisabled = false,
   confirmButtonColor,
   dataTestId,
   size = 'sm',
@@ -23,10 +22,6 @@ const MockConfirmModal = ({
       handleConfirm={onConfirm}
       handleCancel={onClose}
       confirmDisabled={confirmDisabled}
-      hideCancel={closeDisabled}
-      hideClose={closeDisabled}
-      disableEscapeKey={closeDisabled}
-      disableCloseOnOutsideClick={closeDisabled}
       confirmButtonColor={confirmButtonColor}
       dataTestId={dataTestId}
     >

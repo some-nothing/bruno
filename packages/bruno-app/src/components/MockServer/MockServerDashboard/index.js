@@ -266,24 +266,21 @@ const MockServerDashboard = ({ instance, collection }) => {
     }
   };
 
-  const source = useMemo(() => {
+  const sourceLabel = useMemo(() => {
     if (instance.sourceType === 'manual') {
-      return { label: 'Standalone', path: null };
+      return 'Standalone';
     }
 
     if (instance.sourceType === 'spec') {
       const spec = resolveInstanceSpec(instance, apiSpecs);
-      return {
-        label: spec?.name || spec?.filename || spec?.pathname || 'API Spec',
-        path: spec?.pathname || null
-      };
+      if (spec?.pathname) {
+        return spec.name || spec.filename || spec.pathname;
+      }
+      return spec.name || spec.filename || spec.pathname || 'API Spec';
     }
 
-    return {
-      label: collection?.name || 'Collection',
-      path: collection?.pathname || instance.collectionPathname || null
-    };
-  }, [apiSpecs, collection?.name, collection?.pathname, instance]);
+    return collection?.name || 'Collection';
+  }, [apiSpecs, collection?.name, instance]);
 
   return (
     <StyledWrapper className="flex flex-col h-full relative px-4 py-4 overflow-hidden" data-testid="mock-server-dashboard" data-mock-server-uid={mockServerUid}>
@@ -321,13 +318,8 @@ const MockServerDashboard = ({ instance, collection }) => {
             data-testid="mock-server-title-input"
           />
           <div className="source-label" data-testid="mock-server-source-label">
-            Source: {source.label}
+            Source: {sourceLabel}
           </div>
-          {source.path ? (
-            <div className="source-label truncate" title={source.path} data-testid="mock-server-source-path">
-              Path: {source.path}
-            </div>
-          ) : null}
         </div>
         <ActionIcon
           label="Mock server settings"

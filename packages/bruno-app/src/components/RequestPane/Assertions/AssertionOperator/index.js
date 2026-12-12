@@ -33,7 +33,7 @@ import React from 'react';
  * isArray     : is array
  */
 
-const AssertionOperator = ({ operator, onChange, disabled = false, extraOperators = [], ariaLabel }) => {
+const AssertionOperator = ({ operator, onChange }) => {
   const operators = [
     'eq',
     'neq',
@@ -62,8 +62,7 @@ const AssertionOperator = ({ operator, onChange, disabled = false, extraOperator
     'isNumber',
     'isString',
     'isBoolean',
-    'isArray',
-    ...extraOperators
+    'isArray'
   ];
 
   const handleChange = (e) => {
@@ -82,7 +81,7 @@ const AssertionOperator = ({ operator, onChange, disabled = false, extraOperator
   };
 
   return (
-    <select value={operator} onChange={handleChange} className="mousetrap" data-testid="assertion-operator-select" disabled={disabled} aria-label={ariaLabel}>
+    <select value={operator} onChange={handleChange} className="mousetrap" data-testid="assertion-operator-select">
       {operators.map((operator) => (
         <option key={operator} value={operator}>
           {getLabel(operator)}

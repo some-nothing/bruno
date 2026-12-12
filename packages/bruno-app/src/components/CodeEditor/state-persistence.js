@@ -16,8 +16,6 @@
  * and history is skipped to avoid an inconsistent undo stack.
  */
 
-import { getLocalStorageValue, setLocalStorageValue, removeLocalStorageValue } from 'utils/common/localStorage';
-
 export const STORAGE_PREFIX = 'persisted::';
 export const DEFAULT_PERSISTENCE_SCOPE = 'global';
 export const STORAGE_SEGMENT = 'codeeditor';
@@ -47,7 +45,7 @@ export const getDocKey = (props) => {
 
 export const readPersistedEditorState = ({ scope, key }) => {
   try {
-    const raw = getLocalStorageValue(getScopedStorageKey(scope, key), null);
+    const raw = localStorage.getItem(getScopedStorageKey(scope, key));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -58,9 +56,9 @@ export const writePersistedEditorState = ({ scope, key, state }) => {
   try {
     const storageKey = getScopedStorageKey(scope, key);
     if (state == null) {
-      removeLocalStorageValue(storageKey);
+      localStorage.removeItem(storageKey);
     } else {
-      setLocalStorageValue(storageKey, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     }
   } catch {
     // localStorage may be unavailable or full (Chromium ~10 MB cap). Editor

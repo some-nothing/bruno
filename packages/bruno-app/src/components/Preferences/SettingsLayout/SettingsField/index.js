@@ -12,11 +12,7 @@ const SettingsField = ({ label, htmlFor, hint, error, disabled = false, children
       ) : null}
       {hint ? <p className="settings-field-hint">{hint}</p> : null}
       <div className="settings-field-control">{children}</div>
-      {error ? (
-        <div className="settings-field-error" data-testid={htmlFor ? `${htmlFor}-error` : undefined}>
-          {error}
-        </div>
-      ) : null}
+      {error ? <div className="settings-field-error">{error}</div> : null}
     </StyledWrapper>
   );
 };

@@ -614,18 +614,6 @@ const getWorkspaceCollections = (workspacePath) => {
   return resolveAndFilterWorkspaceCollections(workspacePath, config.collections);
 };
 
-const isPathInsideFolder = (folderPath, targetPath) => {
-  const relative = targetPath ? path.relative(folderPath, targetPath) : '..';
-  const isOutside = relative === '..' || relative.startsWith(`..${path.sep}`);
-  return !isOutside && !path.isAbsolute(relative);
-};
-
-const getWorkspaceCollectionPathsInsideFolder = (workspacePath) => {
-  return getWorkspaceCollections(workspacePath)
-    .map((collection) => collection.path)
-    .filter((collectionPath) => isPathInsideFolder(workspacePath, collectionPath));
-};
-
 const getUnopenableWorkspaceCollections = (workspacePath) => {
   const config = readWorkspaceConfig(workspacePath);
 
@@ -652,7 +640,7 @@ const getWorkspaceApiSpecs = (workspacePath) => {
 
 // Windows ignores letter case in file paths: C:\Specs\API.yaml and c:\specs\api.yaml are
 // the same file, so they must match the same workspace entry.
-const pathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+const specPathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 
 const hasWorkspaceFile = (workspacePath) =>
   Boolean(workspacePath) && fs.existsSync(path.join(workspacePath, 'workspace.yml'));
@@ -665,7 +653,7 @@ const isSameApiSpecEntry = (workspacePath, entry, apiSpecPath) => {
     ? specPathFromYml
     : path.resolve(workspacePath, specPathFromYml);
 
-  return pathKey(path.normalize(absoluteSpecPath)) === pathKey(path.normalize(apiSpecPath));
+  return specPathKey(path.normalize(absoluteSpecPath)) === specPathKey(path.normalize(apiSpecPath));
 };
 
 const findApiSpecEntry = (workspacePath, apiSpecPath) => {
@@ -769,33 +757,6 @@ const removeApiSpecFromWorkspace = async (workspacePath, apiSpecPath) => {
   });
 };
 
-const isCollectionInAnyWorkspace = (workspacePaths, collectionPath) => {
-  const target = pathKey(path.normalize(collectionPath));
-
-  for (const workspacePath of workspacePaths) {
-    if (!hasWorkspaceFile(workspacePath)) continue;
-
-    let collections;
-    try {
-      collections = readWorkspaceConfig(workspacePath).collections;
-    } catch (error) {
-      return true;
-    }
-
-    const listed = resolveWorkspaceCollectionPaths(workspacePath, collections);
-    if (listed.some((collection) => pathKey(path.normalize(collection.path)) === target)) return true;
-  }
-
-  return false;
-};
-
-const isCollectionInAnyOpenWorkspace = (collectionPath) => {
-  const { defaultWorkspaceManager } = require('../store/default-workspace');
-  const LastOpenedWorkspaces = require('../store/last-opened-workspaces');
-  const workspacePaths = [defaultWorkspaceManager.getDefaultWorkspacePath(), ...new LastOpenedWorkspaces().getAll()];
-  return isCollectionInAnyWorkspace(workspacePaths, collectionPath);
-};
-
 const getWorkspaceUid = (workspacePath) => {
   const { defaultWorkspaceManager } = require('../store/default-workspace');
   const defaultWorkspacePath = defaultWorkspaceManager.getDefaultWorkspacePath();
@@ -806,7 +767,6 @@ const getWorkspaceUid = (workspacePath) => {
 };
 
 module.exports = {
-  isPathInsideFolder,
   makeRelativePath,
   normalizeCollectionEntry,
   validateWorkspacePath,
@@ -824,7 +784,6 @@ module.exports = {
   clearCollectionGitRemote,
   reorderWorkspaceCollections,
   getWorkspaceCollections,
-  getWorkspaceCollectionPathsInsideFolder,
   getUnopenableWorkspaceCollections,
   resolveAndFilterWorkspaceCollections,
   getWorkspaceApiSpecs,
@@ -836,8 +795,6 @@ module.exports = {
   hasWorkspaceFile,
   generateYamlContent,
   getWorkspaceUid,
-  isCollectionInAnyWorkspace,
-  isCollectionInAnyOpenWorkspace,
   writeWorkspaceFileAtomic,
   isValidCollectionEntry,
   isValidSpecEntry

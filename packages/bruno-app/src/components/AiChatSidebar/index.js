@@ -23,6 +23,7 @@ import { focusTab } from 'providers/ReduxStore/slices/tabs';
 import {
   closeAiSidebar,
   popOutAiChat,
+  dockAiChat,
   sendAiMessage,
   stopAiStream,
   setChatBinding,
@@ -47,16 +48,15 @@ import {
   updateCollectionTests,
   updateCollectionDocs
 } from 'providers/ReduxStore/slices/collections';
-import { showAiSidebar, updateIsDragging } from 'providers/ReduxStore/slices/app';
+import { updateIsDragging } from 'providers/ReduxStore/slices/app';
 import { findItemInCollection, findItemInCollectionByPathname, isItemAFolder, isItemARequest } from 'utils/collections';
-import { buildAiVariablesPayload, buildAiRequestsPayload, formatCopilotMultiplier, getAiStatus } from 'utils/ai';
+import { buildAiVariablesPayload, buildAiRequestsPayload, getAiStatus } from 'utils/ai';
 
 import StyledWrapper from './StyledWrapper';
 import DiffView from './DiffView';
 import AssistantCodeBlock from './AssistantCodeBlock';
 import { PROCESSING_STAGES, CONTENT_TYPE_LABELS, SUGGESTIONS_BY_TYPE, PLACEHOLDER_BY_TYPE } from './constants';
 import { renderMarkdown, parseMessageSegments } from './utils';
-import { getLocalStorageValue, setLocalStorageValue } from 'utils/common/localStorage';
 
 const SELECTED_MODEL_LS_KEY = 'bruno.ai.chat.selectedModel';
 const AUTO_MODEL_ID = '';
@@ -198,14 +198,13 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   }, []);
   const [processingStage, setProcessingStage] = useState(null);
   const [availableModels, setAvailableModels] = useState([]);
-  const [providersMap, setProvidersMap] = useState({});
   const [selectedModel, setSelectedModel] = useState(() => {
-    return getLocalStorageValue(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID);
+    try { return localStorage.getItem(SELECTED_MODEL_LS_KEY) ?? AUTO_MODEL_ID; } catch { return AUTO_MODEL_ID; }
   });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try {
-      const stored = parseInt(getLocalStorageValue(SIDEBAR_WIDTH_LS_KEY, null), 10);
+      const stored = parseInt(localStorage.getItem(SIDEBAR_WIDTH_LS_KEY), 10);
       if (!Number.isNaN(stored)) return clampSidebarWidth(stored);
     } catch {}
     return DEFAULT_SIDEBAR_WIDTH;
@@ -257,12 +256,9 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       .then((status) => {
         if (cancelled) return;
         setAvailableModels(status?.availableModels || []);
-        setProvidersMap(status?.providers || {});
       })
       .catch(() => {
-        if (cancelled) return;
-        setAvailableModels([]);
-        setProvidersMap({});
+        if (!cancelled) setAvailableModels([]);
       });
     return () => { cancelled = true; };
   }, [isOpen, aiEnabled, preferences?.ai]);
@@ -272,7 +268,6 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     if (!ipcRenderer) return;
     const unsub = ipcRenderer.on('main:ai-status-changed', (status) => {
       setAvailableModels(status?.availableModels || []);
-      setProvidersMap(status?.providers || {});
     });
     return () => unsub();
   }, []);
@@ -284,7 +279,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     if (availableModels.length === 0) return;
     if (availableModels.some((m) => m.id === selectedModel)) return;
     setSelectedModel(AUTO_MODEL_ID);
-    setLocalStorageValue(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID);
+    try { localStorage.setItem(SELECTED_MODEL_LS_KEY, AUTO_MODEL_ID); } catch {}
   }, [availableModels, selectedModel]);
 
   const requestName = aiContext?.name || activeItem?.name || 'Untitled';
@@ -512,7 +507,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
       setResizing(false);
       dispatch(updateIsDragging({ isDragging: false }));
       setSidebarWidth((width) => {
-        setLocalStorageValue(SIDEBAR_WIDTH_LS_KEY, String(width));
+        try { localStorage.setItem(SIDEBAR_WIDTH_LS_KEY, String(width)); } catch {}
         return width;
       });
     };
@@ -560,8 +555,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
 
     try {
-      const modelFormat = selectedModelEntry?.apiFormat || null;
-      await dispatch(sendAiMessage(activeTabUid, text, allContent, requestContext, selectedModel, modelFormat, contentType, aiVariables, appEnabled, aiRequests));
+      await dispatch(sendAiMessage(activeTabUid, text, allContent, requestContext, selectedModel, contentType, aiVariables, appEnabled, aiRequests));
       setProcessingStage('applying');
       setTimeout(() => setProcessingStage(null), 500);
     } catch (err) {
@@ -660,7 +654,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   };
 
   const handleClose = () => dispatch(closeAiSidebar());
-  const handleTogglePopout = () => dispatch(isPopout ? showAiSidebar() : popOutAiChat());
+  const handleTogglePopout = () => dispatch(isPopout ? dockAiChat() : popOutAiChat());
   const handleSwitchChat = (tabUid) => dispatch(focusTab({ uid: tabUid }));
 
   const handleSuggestionClick = (suggestion) => {
@@ -670,19 +664,13 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
 
   const handleModelSelect = (modelId) => {
     setSelectedModel(modelId);
-    setLocalStorageValue(SELECTED_MODEL_LS_KEY, modelId);
+    try { localStorage.setItem(SELECTED_MODEL_LS_KEY, modelId); } catch {}
   };
 
-  const selectedModelEntry = useMemo(() => {
-    if (selectedModel === AUTO_MODEL_ID) return null;
-    return availableModels.find((m) => m.id === selectedModel) || null;
-  }, [availableModels, selectedModel]);
-
   const selectedModelLabel = useMemo(() => {
-    if (!selectedModelEntry) return 'Auto';
-    const suffix = selectedModelEntry.apiFormat === 'responses' ? ' · Responses API' : '';
-    return `${selectedModelEntry.label}${suffix}`;
-  }, [selectedModelEntry]);
+    if (selectedModel === AUTO_MODEL_ID) return 'Auto';
+    return availableModels.find((m) => m.id === selectedModel)?.label || 'Auto';
+  }, [availableModels, selectedModel]);
 
   const ModelSelectorTrigger = forwardRef((props, ref) => (
     <div ref={ref} className="model-btn" {...props}>
@@ -693,28 +681,17 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
   ));
   ModelSelectorTrigger.displayName = 'ModelSelectorTrigger';
 
-  const modelMenuItems = useMemo(() => {
-    const groups = new Map();
-    for (const model of availableModels) {
-      const providerId = model.provider;
-      if (!groups.has(providerId)) {
-        groups.set(providerId, { name: providersMap[providerId]?.label || providerId, options: [] });
-      }
-      const usage = formatCopilotMultiplier(model.multiplier);
-      groups.get(providerId).options.push({
+  const modelMenuItems = useMemo(
+    () => [
+      { id: AUTO_MODEL_ID, label: 'Auto', onClick: () => handleModelSelect(AUTO_MODEL_ID) },
+      ...availableModels.map((model) => ({
         id: model.id,
-        label: [model.label, model.apiFormat === 'responses' ? 'Responses API' : null, usage].filter(Boolean).join(' · '),
+        label: model.label,
         onClick: () => handleModelSelect(model.id)
-      });
-    }
-    return [
-      {
-        name: 'Default',
-        options: [{ id: AUTO_MODEL_ID, label: 'Auto', onClick: () => handleModelSelect(AUTO_MODEL_ID) }]
-      },
-      ...groups.values()
-    ];
-  }, [availableModels, providersMap]);
+      }))
+    ],
+    [availableModels]
+  );
 
   const hasActiveStream = messages.some((m) => m.isStreaming);
 
@@ -750,12 +727,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
     const timeline = buildMessageTimeline(content, activities);
 
     return (
-      <div
-        key={index}
-        className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}
-        data-testid="ai-sidebar-message"
-        data-streaming={isStreaming ? 'true' : 'false'}
-      >
+      <div key={index} className={`message ${msg.role} ${isStreaming ? 'streaming' : ''}`}>
         <div className="message-content">
           {isUser ? content : (
             <>
@@ -895,18 +867,12 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
           <div className="drag-border" />
         </div>
       )}
-      <div className="ai-sidebar" data-testid="ai-sidebar">
+      <div className="ai-sidebar">
         <div className="ai-sidebar-header">
-          <span className="header-title">AI Assistant</span>
-          <button className="icon-btn close-btn" onClick={handleClose} title="Close">
-            <IconX size={14} />
-          </button>
-        </div>
-
-        <div className="ai-sidebar-toolbar">
-          <div className="toolbar-left">
+          <div className="header-left">
+            <IconSparkles size={18} className="header-icon" />
             <span className={`header-method method-${(requestMethod || 'get').toLowerCase()}`}>{requestMethod}</span>
-            <span className="header-request-name">{requestName}</span>
+            <span className="header-title">{requestName}</span>
             {chatsWithMessages.length > 1 && (
               <MenuDropdown
                 items={chatsWithMessages.map((chat) => ({
@@ -923,7 +889,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
               </MenuDropdown>
             )}
           </div>
-          <div className="toolbar-actions">
+          <div className="header-actions">
             <button
               className="icon-btn"
               onClick={handleNewChat}
@@ -959,6 +925,9 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
             >
               {isPopout ? <IconLayoutSidebarRightExpand size={14} /> : <IconExternalLink size={14} />}
             </button>
+            <button className="icon-btn close-btn" onClick={handleClose} title="Close">
+              <IconX size={14} />
+            </button>
           </div>
         </div>
 
@@ -987,7 +956,6 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
             <div className="input-container">
               <textarea
                 ref={textareaRef}
-                data-testid="ai-sidebar-prompt-input"
                 value={input}
                 onChange={handleTextareaChange}
                 onKeyDown={handleKeyDown}
@@ -997,13 +965,7 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
               />
               <div className="input-actions">
                 <div className="model-selector">
-                  <MenuDropdown
-                    items={modelMenuItems}
-                    placement="top-start"
-                    selectedItemId={selectedModel}
-                    showGroupDividers={false}
-                    groupStyle="select"
-                  >
+                  <MenuDropdown items={modelMenuItems} placement="top-start" selectedItemId={selectedModel}>
                     <ModelSelectorTrigger />
                   </MenuDropdown>
                 </div>
@@ -1022,7 +984,6 @@ const AiChatSidebar = ({ collection, variant = 'sidebar' }) => {
                 ) : (
                   <button
                     className="send-btn"
-                    data-testid="ai-sidebar-send"
                     onClick={handleSubmit}
                     title="Send (Enter)"
                     disabled={!input.trim()}

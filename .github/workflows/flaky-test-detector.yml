@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'e2e/tests/**/*.spec.ts'
+      - 'tests/**/*.spec.ts'
 
 permissions:
   contents: read
@@ -63,7 +63,6 @@ jobs:
           npm run build:schema-types
           npm run build:bruno-filestore
           npm run build:bruno-io
-          npm run generate:script-api-manifest
 
       - name: Run Playwright tests
         run: xvfb-run npm run test:e2e

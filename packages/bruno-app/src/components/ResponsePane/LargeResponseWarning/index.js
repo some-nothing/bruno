@@ -1,25 +1,16 @@
 import React from 'react';
-import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
-import { useDispatch } from 'react-redux';
 import { IconDownload, IconCopy, IconEye, IconAlertTriangle } from '@tabler/icons';
 import toast from 'react-hot-toast';
 import get from 'lodash/get';
 import StyledWrapper from './StyledWrapper';
 import { formatSize } from 'utils/common/index';
 import Button from 'ui/Button/index';
-import { addTab } from 'providers/ReduxStore/slices/tabs';
-import { updateActivePreferencesTab } from 'providers/ReduxStore/slices/app';
+import { MAX_RENDERABLE_RESPONSE_BYTES } from 'utils/common/constants';
 
-const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealResponse }) => {
+const LargeResponseWarning = ({ item, responseSize, onRevealResponse }) => {
   const { ipcRenderer } = window;
-  const dispatch = useDispatch();
   const response = item.response || {};
-  const isDownloadOnly = Boolean(response.isBodyHeldBack) || responseSize > MAX_PREVIEW_SIZE_LIMIT_MB * 1024 * 1024;
-
-  const openPreferences = () => {
-    dispatch(updateActivePreferencesTab({ tab: 'general' }));
-    dispatch(addTab({ type: 'preferences', uid: collectionUid ? `${collectionUid}-preferences` : 'preferences', collectionUid }));
-  };
+  const isDownloadOnly = responseSize > MAX_RENDERABLE_RESPONSE_BYTES;
 
   const downloadResponseToFile = () => {
     return new Promise((resolve) => {
@@ -56,7 +47,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealRespo
 
   return (
     <StyledWrapper>
-      <div className="warning-container" data-testid="large-response-warning">
+      <div className="warning-container">
         <div className="warning-icon">
           <IconAlertTriangle size={45} strokeWidth={2} />
         </div>
@@ -65,11 +56,17 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealRespo
             Large Response Warning
           </div>
           <div className="warning-description">
-            This response exceeds your configured preview size limit.
+            Handling responses over <span className="size-highlight supported-size">{formatSize(10 * 1024 * 1024)}</span> could degrade performance.
             <br />
-            Current response size: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
-            <br />
-            You can configure this limit in <button className="text-link" onClick={openPreferences} data-testid="large-response-open-preferences">Preferences</button>.
+            Size of current response: <span className="size-highlight current-size">{formatSize(responseSize)}</span>
+            {isDownloadOnly ? (
+              <>
+                <br />
+                <span data-testid="large-response-download-only">
+                  Responses over <span className="size-highlight">{formatSize(MAX_RENDERABLE_RESPONSE_BYTES)}</span> can only be downloaded.
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
       </div>
@@ -92,7 +89,7 @@ const LargeResponseWarning = ({ item, collectionUid, responseSize, onRevealRespo
           onClick={downloadResponseToFile}
           disabled={!response.dataBuffer && !response.storedRequestUid}
           data-testid="large-response-download"
-          title="Save response to file"
+          title="Download response to file"
           color="secondary"
           size="sm"
         >

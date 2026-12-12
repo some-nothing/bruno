@@ -4,10 +4,13 @@
     "strict": true,
     "skipLibCheck": true,
     "jsx": "react",
-    "module": "ESNext",
+    "module": "ESNext",  
+    "declaration": true,
+    "declarationDir": "types",
     "sourceMap": true,
     "outDir": "dist",
     "moduleResolution": "node",
+    "emitDeclarationOnly": true,
     "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true
   },
@@ -15,5 +18,5 @@
     "dist",
     "node_modules",
     "src/**/*.test.tsx"
-  ]
+  ],
 }

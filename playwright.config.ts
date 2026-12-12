@@ -3,8 +3,7 @@ import { defineConfig } from '@playwright/test';
 const reporter: any[] = [['list'], ['html'], ['json', { outputFile: 'playwright-report/results.json' }]];
 
 if (process.env.CI) {
-  // omitTags: To avoid GitHub rendering playwright tags as a @-mention in the report (eg @sanity mentions github.com/sanity).
-  reporter.push(['github', { omitTags: true }]);
+  reporter.push(['github']);
   // Blob reports are mergeable across shards (see tests-linux.yml e2e-test-report).
   reporter.push(['blob']);
 }
@@ -23,48 +22,38 @@ export default defineConfig({
   projects: [
     {
       name: 'default',
-      testDir: './e2e/tests',
+      testDir: './tests',
       testIgnore: [
         'ssl/**', // custom CA certificate tests require separate server setup and certificate generation
         'auth/**', // auth tests have their own project
         'benchmarks/**',
         'proxy/system-pac/**', // shares ports with proxy/pac — runs in its own project after default
-        'mock-server/**', // own project; workerIndex ports + per-worker Electron state
-        'http2/**' // own project; needs generated certs and the HTTP/2 testbed server
+        'mock-server/**' // own project; workerIndex ports + per-worker Electron state
       ]
     },
     {
       name: 'auth',
-      testDir: './e2e/tests/auth',
-      testIgnore: ['oauth2/**'] // oauth2 specs run in their own project (needs a Keycloak IdP)
-    },
-    {
-      name: 'oauth2',
-      testDir: './e2e/tests/auth/oauth2'
+      testDir: './tests/auth'
     },
     {
       name: 'ssl',
-      testDir: './e2e/tests/ssl'
+      testDir: './tests/ssl'
     },
     {
       // system-pac and pac specs share the same PAC/proxy/target ports.
       name: 'system-pac',
-      testDir: './e2e/tests/proxy/system-pac',
+      testDir: './tests/proxy/system-pac',
     },
     {
       name: 'mock-server',
-      testDir: './e2e/tests/mock-server'
-    },
-    {
-      name: 'http2',
-      testDir: './e2e/tests/http2'
+      testDir: './tests/mock-server'
     }
   ],
 
   webServer: [
     {
       command: 'npm run dev:web',
-      stdout: 'pipe',
+      stdout: 'pipe', 
       wait: { stdout: /ready\s+built in/i },
       reuseExistingServer: !process.env.CI,
       timeout: 10 * 60 * 1000

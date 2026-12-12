@@ -127,7 +127,7 @@ const RequestRow = ({ request, isSelected, onClick, gridTemplateColumns }) => {
   );
 };
 
-const NetworkTab = ({ requests: allRequests }) => {
+const NetworkTab = () => {
   const dispatch = useDispatch();
   const [sortConfig, setSortConfig] = usePersistedState({ key: 'devtools-network-sort', default: { key: null, direction: null } });
   const [savedColWidths, setSavedColWidths] = usePersistedState({ key: 'devtools-network-col-widths', default: null });
@@ -146,6 +146,25 @@ const NetworkTab = ({ requests: allRequests }) => {
   });
 
   const { networkFilters, selectedRequest } = useSelector((state) => state.logs);
+  const collections = useSelector((state) => state.collections.collections);
+
+  const allRequests = useMemo(() => {
+    const requests = [];
+    collections.forEach((collection) => {
+      if (collection.timeline) {
+        collection.timeline
+          .filter((entry) => entry.type === 'request')
+          .forEach((entry) => {
+            requests.push({
+              ...entry,
+              collectionName: collection.name,
+              collectionUid: collection.uid
+            });
+          });
+      }
+    });
+    return requests.sort((a, b) => a.timestamp - b.timestamp);
+  }, [collections]);
 
   const filteredRequests = useMemo(() => {
     return allRequests.filter((request) => {

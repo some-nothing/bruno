@@ -8,13 +8,17 @@ import {
   updateSettingsSelectedTab,
   updatedFolderSettingsSelectedTab
 } from 'providers/ReduxStore/slices/collections';
-import { getAuthContentKey, humanizeRequestAuthMode } from 'utils/collections';
+import { humanizeRequestAuthMode } from 'utils/collections';
 import { SensitiveFieldOwnerContext } from 'components/SensitiveFieldWarning/context';
 import AuthFields from '../AuthFields';
 import StyledWrapper from './StyledWrapper';
 
 const noop = () => {};
 const noopUpdateAuth = () => ({ type: 'noop' });
+
+const AUTH_CONTENT_KEYS = {
+  'akamai-edgegrid': 'akamaiEdgegrid'
+};
 
 export const isInheritedAuthSupported = (inheritedSource, supportedModes) => {
   if (!supportedModes) {
@@ -121,7 +125,7 @@ const InheritedAuth = ({ collection, item, inheritedSource, supportedModes, unsu
   }
 
   const isFolderSource = inheritedSource.type === 'folder';
-  const contentKey = getAuthContentKey(inheritedMode);
+  const contentKey = AUTH_CONTENT_KEYS[inheritedMode] ?? inheritedMode;
 
   const updateSourceAuthField = (fieldKey, value) => {
     const payload = {

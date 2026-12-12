@@ -4,27 +4,17 @@ import { fireEvent } from '@testing-library/react';
 import { renderWithWorkspaceSpecs } from 'components/OpenAPISyncTab/testUtils';
 import OverviewSection from './index';
 
-const renderOverview = (syncConfig, drift = {}) => renderWithWorkspaceSpecs(
+const renderOverview = (syncConfig) => renderWithWorkspaceSpecs(
   <OverviewSection
     collection={{
       uid: 'pets-api',
       items: [],
       brunoConfig: { openapi: [{ sourceUrl: 'https://example.com/openapi.yaml', ...syncConfig }] }
     }}
-    {...drift}
     onTabSelect={jest.fn()}
     onOpenSettings={jest.fn()}
   />
 );
-
-const renamedEndpointDrift = (conflictingFields) => {
-  const pets = { id: 'GET:/pets', method: 'GET', path: '/pets' };
-  return {
-    collectionDrift: { edited: [], modified: [], missing: [], localOnly: [] },
-    specDrift: { added: [], modified: [pets], removed: [] },
-    remoteDrift: { modified: [{ ...pets, conflictingFields }], missing: [], localOnly: [], inSync: [] }
-  };
-};
 
 const detailItem = (getByText, label) => getByText(label).closest('.spec-detail-item');
 
@@ -33,7 +23,7 @@ const detailValue = (getByText, label) => detailItem(getByText, label).querySele
 describe('OverviewSection', () => {
   it.each([
     ['summary', 'Summary'],
-    ['operationId', 'OperationId'],
+    ['operationId', 'operationId'],
     ['description', 'Description'],
     ['path', 'Path']
   ])('shows the %s naming as %s', (requestNameSource, label) => {
@@ -52,49 +42,32 @@ describe('OverviewSection', () => {
   });
 
   it('explains Request Naming in a tooltip on its heading', () => {
-    const { getByText, getByTestId } = renderOverview({ requestNameSource: 'summary' });
+    const { getByText } = renderOverview({ requestNameSource: 'summary' });
 
-    fireEvent.mouseEnter(getByTestId('openapi-sync-detail-request-naming-label-help'));
+    fireEvent.mouseEnter(getByText('Request Naming').querySelector('svg').parentElement);
 
-    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the others in this order: Summary → OperationId → Description → Path.')).toBeInTheDocument();
+    expect(getByText('Determines how requests are named using fields from the OpenAPI spec with fallback options when unavailable.')).toBeInTheDocument();
   });
 
   it.each([
     ['collection', 'Authentication is set at the collection level and inherited by each request.'],
     ['request', 'Authentication is set separately on each request.']
   ])('explains the %s auth placement in a tooltip next to its value, not on the heading', (authPlacement, explanation) => {
-    const { getByText, getByTestId, queryByTestId } = renderOverview({ authPlacement });
+    const { getByText } = renderOverview({ authPlacement });
+    const value = detailItem(getByText, 'Auth Placement').querySelector('.spec-detail-value');
 
-    expect(queryByTestId('openapi-sync-detail-auth-placement-label-help')).not.toBeInTheDocument();
+    expect(getByText('Auth Placement').querySelector('svg')).toBeNull();
 
-    fireEvent.mouseEnter(getByTestId('openapi-sync-detail-auth-placement-help'));
+    fireEvent.mouseEnter(value.querySelector('svg').parentElement);
 
     expect(getByText(explanation)).toBeInTheDocument();
   });
 
-  it.each([
-    ['are missing', {}],
-    ['are empty', { requestNameSource: '', authPlacement: null }],
-    ['are not values the sync knows', { requestNameSource: 'title', authPlacement: 'folder' }],
-    ['use a different letter case', { requestNameSource: 'OperationId', authPlacement: 'Collection' }]
-  ])('shows the defaults the sync applies when the naming and auth placement %s', (_description, syncConfig) => {
-    const { getByText } = renderOverview(syncConfig);
+  it('hides naming and auth placement when the sync settings have neither', () => {
+    const { queryByText } = renderOverview({});
 
-    expect(detailValue(getByText, 'Request Naming')).toBe('Summary');
-    expect(detailValue(getByText, 'Auth Placement')).toBe('Request');
-  });
-
-  it.each([
-    ['are missing', {}],
-    ['are not values the sync knows', { requestNameSource: 'title', authPlacement: 'folder' }]
-  ])('explains the default naming and auth placement with the same tooltips as saved ones when they %s', (_description, syncConfig) => {
-    const { getByText, getByTestId } = renderOverview(syncConfig);
-
-    fireEvent.mouseEnter(getByTestId('openapi-sync-detail-request-naming-label-help'));
-    expect(getByText('Requests are named using the field you pick. If a request doesn\'t have it, Bruno tries the others in this order: Summary → OperationId → Description → Path.')).toBeInTheDocument();
-
-    fireEvent.mouseEnter(getByTestId('openapi-sync-detail-auth-placement-help'));
-    expect(getByText('Authentication is set separately on each request.')).toBeInTheDocument();
+    expect(queryByText('Request Naming')).not.toBeInTheDocument();
+    expect(queryByText('Auth Placement')).not.toBeInTheDocument();
   });
 
   it('shows the auto-check interval next to the last synced time', () => {
@@ -105,9 +78,9 @@ describe('OverviewSection', () => {
   });
 
   it('explains the auto-check interval in a tooltip on the badge', () => {
-    const { getByText, getByTestId } = renderOverview({ autoCheck: true, autoCheckInterval: 15 });
+    const { getByText } = renderOverview({ autoCheck: true, autoCheckInterval: 15 });
 
-    fireEvent.mouseEnter(getByTestId('openapi-sync-auto-check-help'));
+    fireEvent.mouseEnter(getByText('Auto-check every 15 min').querySelector('svg').parentElement);
 
     expect(getByText('Bruno checks the spec for changes every 15 minutes.', { exact: false })).toBeInTheDocument();
   });
@@ -118,15 +91,11 @@ describe('OverviewSection', () => {
     expect(detailItem(getByText, 'Last Synced At')).toHaveTextContent('Auto-check off');
   });
 
-  it('counts a rename made in both the spec and the collection as a conflict', () => {
-    const { getByText } = renderOverview({}, renamedEndpointDrift(['name']));
+  it('shows a value it does not recognise as written', () => {
+    const { getByText } = renderOverview({ requestNameSource: 'title', authPlacement: 'folder' });
 
-    expect(getByText('(1 conflict)')).toBeInTheDocument();
-  });
-
-  it('does not count a rename made only in the spec as a conflict', () => {
-    const { queryByText } = renderOverview({}, renamedEndpointDrift([]));
-
-    expect(queryByText(/conflict/)).not.toBeInTheDocument();
+    expect(detailValue(getByText, 'Request Naming')).toBe('title');
+    expect(detailValue(getByText, 'Auth Placement')).toBe('Folder');
+    expect(detailItem(getByText, 'Auth Placement').querySelector('svg')).toBeNull();
   });
 });

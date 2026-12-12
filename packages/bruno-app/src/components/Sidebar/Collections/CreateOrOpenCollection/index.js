@@ -1,7 +1,6 @@
 import { useTheme } from '../../../../providers/Theme';
 import { useDispatch } from 'react-redux';
-import { openCollectionModal } from 'providers/ReduxStore/slices/open-collection-modal/actions';
-import { OPEN_COLLECTION_PAGE } from 'utils/common/constants';
+import { setIsOpeningCollection } from 'providers/ReduxStore/slices/app';
 
 import styled from 'styled-components';
 import StyledWrapper from './StyledWrapper';
@@ -15,7 +14,7 @@ const CreateOrOpenCollection = ({ onCreateClick }) => {
   const dispatch = useDispatch();
 
   const handleOpenCollection = () => {
-    dispatch(openCollectionModal(OPEN_COLLECTION_PAGE.CHOOSE_FOLDER));
+    dispatch(setIsOpeningCollection(true));
   };
   const CreateLink = () => (
     <LinkStyle

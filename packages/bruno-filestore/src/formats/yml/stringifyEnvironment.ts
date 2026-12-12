@@ -10,8 +10,6 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
     return undefined;
   }
 
-  // An empty or null description is omitted: parseEnvironment reads it back as absent, so
-  // writing it would change the file on every re-save of a parsed environment.
   const ocVariables: (Variable | SecretVariable)[] = variables
     .map((v: BrunoEnvironmentVariable): Variable | SecretVariable => {
       if (v.secret === true) {
@@ -25,7 +23,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         if (v.enabled === false) {
           secretVar.disabled = true;
         }
-        if (v.description?.trim().length) {
+        if (v.description !== undefined) {
           secretVar.description = v.description;
         }
         return secretVar;
@@ -42,7 +40,7 @@ export const toOpenCollectionEnvironmentVariables = (variables: BrunoEnvironment
         variable.disabled = true;
       }
 
-      if (v.description?.trim().length) {
+      if (v.description !== undefined) {
         variable.description = v.description;
       }
 

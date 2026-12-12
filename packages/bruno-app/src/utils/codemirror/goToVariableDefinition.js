@@ -79,7 +79,7 @@ const pinEnvironmentTabState = (dispatch, tabUid, environmentUid, scopeInfo) => 
 // Navigate to the definition of a variable based on its scope and name.
 // for Environment also send the tab state to select the right sub-tab (Variables or Secrets).
 export const goToVariableDefinition = (scopeInfo, collection, item, variableName) => {
-  if (!scopeInfo || !collection) {
+  if (!scopeInfo || !collection || !variableName) {
     return;
   }
 
@@ -157,7 +157,5 @@ export const goToVariableDefinition = (scopeInfo, collection, item, variableName
       return;
   }
 
-  if (variableName) {
-    scrollDefinitionIntoView(scopeInfo.type, variableName);
-  }
+  scrollDefinitionIntoView(scopeInfo.type, variableName);
 };

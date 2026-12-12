@@ -108,7 +108,7 @@ describe('brunoToOpenCollection (export): grpc lifecycle scripts', () => {
     ]);
   });
 
-  it('keeps the whitespace around the hooks', () => {
+  it('trims the whitespace around the hooks', () => {
     const oc = exportItems([
       grpcItem({
         beforeCallStart: '  before()\n',
@@ -119,29 +119,24 @@ describe('brunoToOpenCollection (export): grpc lifecycle scripts', () => {
     ]);
 
     expect(oc.items[0].runtime.scripts).toEqual([
-      { type: 'grpc:before-call-start', code: '  before()\n' },
-      { type: 'grpc:before-message-send', code: ' beforeSend() ' },
-      { type: 'grpc:after-message-receive', code: '\n afterReceive() \n' },
-      { type: 'grpc:after-call-end', code: '\n\tafter()  ' }
+      { type: 'grpc:before-call-start', code: 'before()' },
+      { type: 'grpc:before-message-send', code: 'beforeSend()' },
+      { type: 'grpc:after-message-receive', code: 'afterReceive()' },
+      { type: 'grpc:after-call-end', code: 'after()' }
     ]);
   });
 
-  it('keeps hooks whose code is only whitespace', () => {
+  it('drops hooks whose code is only whitespace', () => {
     const oc = exportItems([
       grpcItem({ beforeCallStart: '   ', beforeMessageSend: ' ', afterMessageReceive: '\t', afterCallEnd: '\n\t\n' })
     ]);
 
-    expect(oc.items[0].runtime.scripts).toEqual([
-      { type: 'grpc:before-call-start', code: '   ' },
-      { type: 'grpc:before-message-send', code: ' ' },
-      { type: 'grpc:after-message-receive', code: '\t' },
-      { type: 'grpc:after-call-end', code: '\n\t\n' }
-    ]);
+    expect(oc.items[0].runtime?.scripts).toBeUndefined();
   });
 
-  it('drops an empty hook while keeping its populated sibling', () => {
+  it('drops a blank hook while keeping its populated sibling', () => {
     const oc = exportItems([
-      grpcItem({ beforeCallStart: '', beforeMessageSend: '', afterMessageReceive: 'afterReceive()', afterCallEnd: 'after()' })
+      grpcItem({ beforeCallStart: '   ', beforeMessageSend: '  ', afterMessageReceive: 'afterReceive()', afterCallEnd: 'after()' })
     ]);
 
     expect(oc.items[0].runtime.scripts).toEqual([

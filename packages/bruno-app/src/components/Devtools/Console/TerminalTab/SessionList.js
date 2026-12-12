@@ -120,7 +120,6 @@ const SessionList = ({ sessions, activeSessionId, onSelectSession, onCloseSessio
             key={session.sessionId}
             text={getFullPath(session)}
             toolhintId={`session-path-${session.sessionId}`}
-            tooltipTestId={`terminal-session-path-${session.sessionId}`}
             place="bottom-start"
             delayShow={100}
           >

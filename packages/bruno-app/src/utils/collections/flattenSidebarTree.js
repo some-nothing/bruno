@@ -182,7 +182,6 @@ const flattenCollection = ({
   collection,
   hasSearch,
   searchText,
-  searchCollapsedCollectionUids,
   appendRow,
   addItemToIndex,
   addCollectionToIndex
@@ -211,7 +210,8 @@ const flattenCollection = ({
 
   addCollectionToIndex(collection.uid, collection);
 
-  const isExpanded = hasSearch ? !searchCollapsedCollectionUids.has(collection.uid) : !collection.collapsed;
+  // Search reveals matching descendants regardless of the collapsed state.
+  const isExpanded = hasSearch || !collection.collapsed;
 
   if (!isExpanded) return;
 
@@ -257,7 +257,7 @@ const flattenCollection = ({
  * each row carry only structural data.
  *
  * @param {Array} sidebarEntries
- * @param {{ searchText?: string, searchCollapsedCollectionUids?: Set<string> }} options
+ * @param {{ searchText?: string }} options
  * @returns {{
  *   rows: Array<Object>,
  *   itemsByUid: Map,
@@ -265,7 +265,7 @@ const flattenCollection = ({
  * }}
  */
 export const flattenSidebarTree = (sidebarEntries = [], options = {}) => {
-  const { searchText = '', searchCollapsedCollectionUids = new Set() } = options;
+  const { searchText = '' } = options;
   const hasSearch = Boolean(searchText.trim());
 
   const rows = [];
@@ -315,7 +315,6 @@ export const flattenSidebarTree = (sidebarEntries = [], options = {}) => {
       collection: entry.collection,
       hasSearch,
       searchText,
-      searchCollapsedCollectionUids,
       appendRow,
       addItemToIndex,
       addCollectionToIndex

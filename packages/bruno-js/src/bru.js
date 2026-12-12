@@ -159,7 +159,6 @@ class Bru {
     folderVariables,
     requestVariables,
     globalEnvironmentVariables,
-    globalEnvironmentName,
     oauth2CredentialVariables,
     collectionName,
     promptVariables,
@@ -183,8 +182,6 @@ class Bru {
     this.requestVariables = requestVariables || {};
     /** @internal */
     this.globalEnvironmentVariables = globalEnvironmentVariables || {};
-    /** @internal */
-    this.globalEnvironmentName = globalEnvironmentName;
     /** @internal */
     this.oauth2CredentialVariables = oauth2CredentialVariables || {};
     /** @internal */
@@ -448,15 +445,6 @@ class Bru {
   }
 
   /**
-   * Get the name of the selected global environment.
-   * @returns {string | undefined} The name, or `undefined` when no global environment is selected.
-   * @category Global environment
-   */
-  getGlobalEnvName() {
-    return this.globalEnvironmentName;
-  }
-
-  /**
    * Get a variable of the process environment (`process.env`), including those from the
    * collection's `.env` file.
    * @param {string} key - The variable's name.
@@ -569,7 +557,6 @@ class Bru {
    * @category Global environment
    */
   hasGlobalEnvVar(key) {
-    if (key === '__name__') return false;
     return Object.hasOwn(this.globalEnvironmentVariables, key);
   }
 
@@ -582,7 +569,6 @@ class Bru {
    * @category Global environment
    */
   getGlobalEnvVar(key) {
-    if (key === '__name__') return undefined;
     return this.#readVariable(this.globalEnvironmentVariables, key);
   }
 
@@ -602,7 +588,6 @@ class Bru {
     }
 
     assertValidVariableName(key);
-    if (key === '__name__') return;
 
     if (!Object.hasOwn(this.globalEnvironmentVariables, key) || !isEqual(this.globalEnvironmentVariables[key], value)) {
       this.globalEnvironmentVariables[key] = value;
@@ -616,7 +601,6 @@ class Bru {
    * @category Global environment
    */
   deleteGlobalEnvVar(key) {
-    if (key === '__name__') return;
     if (Object.hasOwn(this.globalEnvironmentVariables, key)) {
       delete this.globalEnvironmentVariables[key];
       this._globalEnvDirty = true;
@@ -629,9 +613,7 @@ class Bru {
    * @category Global environment
    */
   getAllGlobalEnvVars() {
-    const vars = Object.assign({}, this.globalEnvironmentVariables);
-    delete vars.__name__;
-    return vars;
+    return Object.assign({}, this.globalEnvironmentVariables);
   }
 
   /**
@@ -641,13 +623,10 @@ class Bru {
   deleteAllGlobalEnvVars() {
     const keys = Object.keys(this.globalEnvironmentVariables);
     if (!keys.length) return;
-    let removed = false;
     for (const key of keys) {
-      if (key === '__name__') continue;
       delete this.globalEnvironmentVariables[key];
-      removed = true;
     }
-    if (removed) this._globalEnvDirty = true;
+    this._globalEnvDirty = true;
   }
 
   /**

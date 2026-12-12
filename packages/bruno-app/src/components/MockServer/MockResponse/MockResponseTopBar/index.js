@@ -21,7 +21,7 @@ const MockResponseTopBar = ({
   onSave,
   onCancel,
   onDelete,
-  origin
+  copiedFrom
 }) => {
   const dispatch = useDispatch();
 
@@ -90,9 +90,9 @@ const MockResponseTopBar = ({
                     <div className="text-red-500 text-xs mt-1">{descriptionError}</div>
                   ) : null}
                 </div>
-                {origin?.example ? (
+                {copiedFrom?.exampleName ? (
                   <div className="text-xs opacity-60">
-                    Copied from example: {origin.example}
+                    Copied from example: {copiedFrom.exampleName}
                   </div>
                 ) : null}
               </div>
@@ -144,9 +144,9 @@ const MockResponseTopBar = ({
                 dataTestId="mock-response-description"
               />
             ) : null}
-            {origin?.example ? (
+            {copiedFrom?.exampleName ? (
               <div className="text-xs opacity-60 mt-1">
-                Copied from example: {origin.example}
+                Copied from example: {copiedFrom.exampleName}
               </div>
             ) : null}
           </div>

@@ -7,7 +7,6 @@ import useLocalStorage from 'hooks/useLocalStorage/index';
 import { getAllVariables } from 'utils/collections';
 
 const REFLECTION_DEBOUNCE_MS = 3000;
-const REFLECTION_CACHE_KEY = 'bruno.grpc.reflectionCache';
 
 /**
  * Custom hook for managing reflection data and server discovery
@@ -17,11 +16,11 @@ const REFLECTION_CACHE_KEY = 'bruno.grpc.reflectionCache';
 export default function useReflectionManagement(item, collection) {
   const dispatch = useDispatch();
 
-  const [reflectionCache, setReflectionCache] = useLocalStorage(REFLECTION_CACHE_KEY, {});
+  const [reflectionCache, setReflectionCache] = useLocalStorage('bruno.grpc.reflectionCache', {});
   const [isLoadingMethods, setIsLoadingMethods] = useState(false);
 
   const resolveUrl = (url) => {
-    if (!url || typeof url !== 'string') return null;
+    if (!url) return null;
     const vars = getAllVariables(collection, item);
     return interpolate(url, vars) || url;
   };
@@ -30,17 +29,17 @@ export default function useReflectionManagement(item, collection) {
    * Load gRPC methods from server reflection
    * @param {string} url - The gRPC server URL
    * @param {boolean} isManualRefresh - Whether this is a manual refresh
-   * @returns {Promise<{methods: Array, error: Error|null, resolvedUrl: string|null}>}
+   * @returns {Promise<{methods: Array, error: Error|null}>}
    */
   const loadMethodsFromReflection = async (url, isManualRefresh = false) => {
-    const resolvedUrl = resolveUrl(url);
-    if (!resolvedUrl) {
-      return { methods: [], error: new Error('No URL provided'), resolvedUrl };
+    if (!url) {
+      return { methods: [], error: new Error('No URL provided') };
     }
 
-    const cachedMethods = reflectionCache[resolvedUrl];
+    const resolvedUrl = resolveUrl(url);
+    const cachedMethods = resolvedUrl ? reflectionCache[resolvedUrl] : null;
     if (!isManualRefresh && cachedMethods && !isLoadingMethods) {
-      return { methods: cachedMethods, error: null, fromCache: true, resolvedUrl };
+      return { methods: cachedMethods, error: null, fromCache: true };
     }
 
     setIsLoadingMethods(true);
@@ -49,18 +48,20 @@ export default function useReflectionManagement(item, collection) {
 
       if (error) {
         console.error('Error loading gRPC methods:', error);
-        return { methods: [], error, resolvedUrl };
+        return { methods: [], error };
       }
 
-      setReflectionCache((prevCache) => ({
-        ...prevCache,
-        [resolvedUrl]: methods
-      }));
+      if (resolvedUrl) {
+        setReflectionCache((prevCache) => ({
+          ...prevCache,
+          [resolvedUrl]: methods
+        }));
+      }
 
-      return { methods, error: null, fromCache: false, resolvedUrl };
+      return { methods, error: null, fromCache: false };
     } catch (error) {
       console.error('Error loading gRPC methods:', error);
-      return { methods: [], error, resolvedUrl };
+      return { methods: [], error };
     } finally {
       setIsLoadingMethods(false);
     }

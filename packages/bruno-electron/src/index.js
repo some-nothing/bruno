@@ -42,12 +42,9 @@ if (isBenchmarkEnabled()) {
 }
 
 const menuTemplate = require('./app/menu-template');
-const { openCollectionFromRecentMenu, setRecentCollectionsWindow } = require('./app/recent-collections');
+const { openCollection } = require('./app/collections');
 const registerNetworkIpc = require('./ipc/network');
 const registerCollectionsIpc = require('./ipc/collection');
-const { registerCollectionSearchIpc } = require('./ipc/collection-search');
-const { registerCollectionScanIpc, stopCollectionScan } = require('./ipc/collection-scan');
-const { registerRecentCollectionsIpc } = require('./ipc/recent-collections');
 const { registerYmlMigrationIpc } = require('./ipc/yml-migration');
 const registerFilesystemIpc = require('./ipc/filesystem');
 const registerPreferencesIpc = require('./ipc/preferences');
@@ -60,22 +57,18 @@ const registerOpenAPISyncIpc = require('./ipc/openapi-sync');
 const registerMockServerIpc = require('./ipc/mock-server');
 const registerAiIpc = require('./ipc/ai');
 const registerAiAutocompleteIpc = require('./ipc/ai/autocomplete');
-const { registerMountIpc, pruneMissingCollectionIndexes } = require('./ipc/mount');
-const { registerSearchIpc } = require('./ipc/search');
+const { registerMountIpc } = require('./ipc/mount');
 const { registerSqliteIpc } = require('./ipc/sqlite');
 const sqliteService = require('./services/sqlite');
-const { runnerExchanges } = require('./services/runner-exchange');
+const { clearAllRunnerResponses } = require('./services/runner-exchange');
 const { transientManager } = require('./services/transient');
 const { registerWsdlIpc } = require('./ipc/wsdl');
-const { requestExchanges } = require('./services/request-exchange');
-const { singleRequestEntries } = require('./services/single-request-entries');
 const collectionWatcher = require('./app/collection-watcher');
 const WorkspaceWatcher = require('./app/workspace-watcher');
 const ApiSpecWatcher = require('./app/apiSpecsWatcher');
 const { loadWindowState, saveBounds, saveMaximized } = require('./utils/window');
 const { preferencesUtil, getPreferences, savePreferences } = require('./store/preferences');
 const { globalEnvironmentsManager } = require('./store/workspace-environments');
-const registerNotificationsIpc = require('./ipc/notifications');
 const registerGlobalEnvironmentsIpc = require('./ipc/global-environments');
 const registerAppDocumentIpc = require('./ipc/app-document');
 const AppDocuments = require('./app/app-documents');
@@ -561,9 +554,8 @@ app.on('ready', async () => {
   registerYmlMigrationIpc(mainWindow, collectionWatcher);
   registerPreferencesIpc(mainWindow, collectionWatcher);
   registerSnapshotIpc();
-  registerWorkspaceIpc(mainWindow, workspaceWatcher, terminalManager);
+  registerWorkspaceIpc(mainWindow, workspaceWatcher);
   registerApiSpecIpc(mainWindow, apiSpecWatcher);
-  registerNotificationsIpc(mainWindow, collectionWatcher);
   registerFilesystemIpc(mainWindow);
   registerSystemMonitorIpc(mainWindow, systemMonitor);
   registerGitIpc(mainWindow);
@@ -572,24 +564,12 @@ app.on('ready', async () => {
   registerAiIpc(mainWindow);
   registerAiAutocompleteIpc(mainWindow);
   registerMountIpc();
-  registerSearchIpc();
   sqliteService.openDatabase();
-  runnerExchanges.clearAll().catch((err) => console.warn('[runner] failed to clear stored responses', err));
-  pruneMissingCollectionIndexes().catch((err) => console.warn('[mount] failed to prune stale file cache entries', err));
-  registerSqliteIpc(mainWindow);
-  try {
-    sqliteService.transaction(() => singleRequestEntries.resetSession());
-    requestExchanges.sweep().catch((err) => console.error('[request] failed to sweep stored exchanges', err));
-  } catch (err) {
-    console.error('[request] failed to reset stored exchanges', err);
-  }
+  clearAllRunnerResponses().catch((err) => console.warn('[runner] failed to clear stored responses', err));
+  registerSqliteIpc();
   appDocuments.handleProtocol();
   registerAppDocumentIpc(appDocuments, mainWindow);
   registerWsdlIpc();
-  registerCollectionSearchIpc();
-  setRecentCollectionsWindow(mainWindow);
-  registerRecentCollectionsIpc();
-  registerCollectionScanIpc(mainWindow);
 
   // Internal delegator
   ipcMain.handle('main:cache-clear', async () => {
@@ -610,8 +590,6 @@ app.on('before-quit', (event) => {
   event.preventDefault();
 
   (async () => {
-    stopCollectionScan();
-
     try {
       await stopBenchmark();
     } catch (err) {
@@ -628,9 +606,7 @@ app.on('before-quit', (event) => {
 
     try { await require('./ipc/mount').shutdown({ force: true }); } catch { }
 
-    try { require('./ipc/search').shutdown(); } catch { }
-
-    try { await runnerExchanges.clearAll(); } catch {}
+    try { await clearAllRunnerResponses(); } catch {}
 
     try { await sqliteService.reclaimDiskSpace(); } catch {}
 
@@ -662,7 +638,7 @@ app.on('window-all-closed', app.quit);
 
 // Open collection from Recent menu (#1521)
 app.on('open-file', (event, path) => {
-  openCollectionFromRecentMenu(mainWindow, collectionWatcher, path);
+  openCollection(mainWindow, collectionWatcher, path);
 });
 
 // Register the global shortcuts

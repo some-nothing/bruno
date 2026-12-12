@@ -17,7 +17,7 @@ export default defineConfig({
   projects: [
     {
       name: 'benchmarks',
-      testDir: './e2e/tests/benchmarks',
+      testDir: './tests/benchmarks',
       testMatch: '**/*.bench.ts'
     }
   ],

@@ -1,7 +1,7 @@
 ---
 paths:
   - "packages/**/*"
-  - "e2e/**/*"
+  - "tests/**/*"
   - "scripts/**/*"
 ---
 

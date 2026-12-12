@@ -70,16 +70,15 @@ describe('toOpenCollectionScripts', () => {
     expect(toOpenCollectionScripts({ script: { req: 'pre()' } } as any, GRPC_SCRIPT_KEYS)).toBeUndefined();
   });
 
-  it('preserves surrounding whitespace and whitespace-only scripts', () => {
+  it('trims code and skips whitespace-only scripts', () => {
     const out = toOpenCollectionScripts(
-      { script: { req: '\npre()\n\n', res: '   \n  ' }, tests: 'test()\n' } as any,
+      { script: { req: '  pre()  ', res: '   \n  ' }, tests: '  test()  ' } as any,
       HTTP_SCRIPT_KEYS
     );
 
     expect(out).toEqual([
-      { type: 'before-request', code: '\npre()\n\n' },
-      { type: 'after-response', code: '   \n  ' },
-      { type: 'tests', code: 'test()\n' }
+      { type: 'before-request', code: 'pre()' },
+      { type: 'tests', code: 'test()' }
     ]);
   });
 

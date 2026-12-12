@@ -1,3 +1,0 @@
-# Personal realm files booted via KC_REALM_FILE; realm-bruno.json is the shared fixture.
-realm-*.json
-!realm-bruno.json

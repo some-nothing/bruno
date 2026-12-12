@@ -1,7 +1,6 @@
 import trim from 'lodash/trim';
 import platform from 'platform';
 import path from './path';
-import { getLocalStorageValue, setLocalStorageValue } from './localStorage';
 
 export const isElectron = () => {
   if (!window) {
@@ -56,11 +55,11 @@ export const getRevealInFolderLabel = () => {
 };
 
 export const getAppInstallDate = () => {
-  let dateString = getLocalStorageValue('bruno.installedOn', null);
+  let dateString = localStorage.getItem('bruno.installedOn');
 
   if (!dateString) {
     dateString = new Date().toISOString();
-    setLocalStorageValue('bruno.installedOn', dateString);
+    localStorage.setItem('bruno.installedOn', dateString);
   }
 
   const date = new Date(dateString);

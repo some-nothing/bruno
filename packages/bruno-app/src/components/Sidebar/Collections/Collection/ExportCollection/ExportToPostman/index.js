@@ -194,7 +194,7 @@ const ExportToPostman = ({ onClose, onExported, collection }) => {
                 />
                 <div>
                   <span className="preserve-scripts-label">Preserve scripts</span>
-                  <p className="preserve-scripts-description" data-testid="preserve-scripts-help">
+                  <p className="preserve-scripts-description">
                     Export Bruno scripts without translating them.
                   </p>
                 </div>

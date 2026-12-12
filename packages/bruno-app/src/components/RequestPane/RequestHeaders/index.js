@@ -9,7 +9,7 @@ import {
   IconEyeOff,
   IconInfoCircle
 } from '@tabler/icons';
-import { getBrunoDefaultHeaders, getBrunoRuntimeUserAgent } from '@usebruno/common';
+import { BRUNO_DEFAULT_HEADERS, getBrunoRuntimeUserAgent } from '@usebruno/common';
 import { useTheme } from 'providers/Theme';
 import {
   moveRequestHeader,
@@ -164,19 +164,7 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
     [collection, isHttpRequest, item, requestHeaderNames]
   );
 
-  const appHttpVersion = useSelector((state) => get(state, 'app.preferences.request.httpVersion', 'http1'));
-  // graphql requests use the collection's GraphQL setting, others the HTTP setting; Inherit → app preference
-  const brunoConfigPath = collection?.draft?.brunoConfig ? 'draft.brunoConfig' : 'brunoConfig';
-  const settingPath = item.type === 'graphql-request' ? 'requestSettings.graphql.httpVersion' : 'requestSettings.http.httpVersion';
-  const collectionHttpVersion = get(collection, `${brunoConfigPath}.${settingPath}`, 'inherit');
-  const isExplicitVersion = (version) => Boolean(version) && version !== 'inherit';
-  const effectiveHttpVersion
-    = [collectionHttpVersion, appHttpVersion].find(isExplicitVersion) || 'http1';
-
-  const HTTP_VERSION_PREVIEW = { http1: '1.1', http2: '2', auto: 'auto' };
-  const httpVersion = HTTP_VERSION_PREVIEW[effectiveHttpVersion] || '1.1';
-
-  const defaultHeaders = useMemo(() => filterUnclaimedHeaders(getBrunoDefaultHeaders({ httpVersion }), [
+  const defaultHeaders = useMemo(() => filterUnclaimedHeaders(BRUNO_DEFAULT_HEADERS, [
     ...requestHeaderNames,
     ...inheritedHeaders.map((header) => header.name)
   ]).map((header) => {
@@ -188,10 +176,9 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
       name: header.name,
       value: getDefaultHeaderValue(header, request?.url),
       enabled: !omittedHeaderNames.has(normalizedName),
-      omittable: header.omittable,
-      note: header.note
+      omittable: header.omittable
     };
-  }), [httpVersion, inheritedHeaders, omittedHeaderNames, request?.url, requestHeaderNames]);
+  }), [inheritedHeaders, omittedHeaderNames, request?.url, requestHeaderNames]);
 
   const allInheritedHeaders = useMemo(
     () => [...inheritedHeaders, ...defaultHeaders],
@@ -401,15 +388,12 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
       return null;
     }
 
-    const baseDefaultHint = row.omittable
-      ? 'Automatically added at runtime'
-      : 'Automatically added at runtime. Required by HTTP, cannot be omitted';
-    const defaultHeaderHint = row.note ? `${baseDefaultHint}. ${row.note}` : baseDefaultHint;
-
     return (
       <HeaderHint
         id={`default-header-info-hint-${row.uid}`}
-        text={defaultHeaderHint}
+        text={row.omittable
+          ? 'Automatically added at runtime'
+          : 'Automatically added at runtime. Required by HTTP, cannot be omitted'}
         className="default-header-info"
         testId={`default-header-info-${row.name.toLowerCase()}`}
         tooltipTestId={`default-header-info-tooltip-${row.name.toLowerCase()}`}
@@ -417,7 +401,9 @@ const RequestHeaders = ({ item, collection, addHeaderText }) => {
       >
         <button
           type="button"
-          aria-label={defaultHeaderHint}
+          aria-label={row.omittable
+            ? 'Automatically added at runtime'
+            : 'Automatically added at runtime. Required by HTTP, cannot be omitted'}
         >
           <IconInfoCircle size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>

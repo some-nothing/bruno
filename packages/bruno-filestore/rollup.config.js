@@ -35,8 +35,7 @@ const commonPlugins = [
   typescript({
     tsconfig: './tsconfig.json',
     declaration: false,
-    declarationMap: false,
-    emitDeclarationOnly: false
+    declarationMap: false
   }),
   terser({
     maxWorkers: Math.max(1, os.availableParallelism())

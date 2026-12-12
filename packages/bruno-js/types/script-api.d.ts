@@ -193,13 +193,6 @@ export interface Bru {
    */
   getEnvName(): string | undefined;
   /**
-   * Get the name of the selected global environment.
-   *
-   * @returns The name, or `undefined` when no global environment is selected.
-   * @category Global environment
-   */
-  getGlobalEnvName(): string | undefined;
-  /**
    * Get a variable of the process environment (`process.env`), including those from the
    * collection's `.env` file.
    *
@@ -898,7 +891,7 @@ export interface Response {
    * @returns The header, body and total sizes.
    * @category Timing & size
    */
-  getSize(): ResponseSize;
+  getSize(): { header: number; body: number; total: number; };
   /**
    * Get the response body's raw bytes, as a Node.js `Buffer`.
    *
@@ -1725,26 +1718,6 @@ export interface ReadOnlyHeaderList {
    * @category Transform
    */
   toJSON(): Header[];
-}
-
-/**
- * The size of a response, in bytes, from `res.getSize()`.
- *
- * @category Types
- */
-export interface ResponseSize {
-  /**
-   * The size of the status line and headers.
-   */
-  header: number;
-  /**
-   * The size of the body.
-   */
-  body: number;
-  /**
-   * The header and body sizes added.
-   */
-  total: number;
 }
 
 /**

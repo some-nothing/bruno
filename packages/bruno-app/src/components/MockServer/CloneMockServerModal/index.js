@@ -17,6 +17,7 @@ import {
   isMockServerNameTaken,
   isMockServerPortTaken,
   openMockServerDashboard,
+  resolveTabCollectionUid,
   saveMockServerInstance,
   suggestAvailableMockServerPort
 } from 'utils/mock-server/mock-server-instances';
@@ -24,6 +25,8 @@ import {
 const CloneMockServerModal = ({
   instance,
   workspacePath,
+  workspaceCollections,
+  activeWorkspace,
   onClose
 }) => {
   const dispatch = useDispatch();
@@ -108,7 +111,14 @@ const CloneMockServerModal = ({
           workspacePath
         }));
 
-        dispatch(openMockServerDashboard(savedInstance));
+        const tabCollectionUid = resolveTabCollectionUid({
+          sourceType: savedInstance.sourceType,
+          collectionUid: savedInstance.collectionUid,
+          activeWorkspace,
+          workspaceCollections
+        });
+
+        dispatch(openMockServerDashboard(savedInstance, tabCollectionUid));
         toast.success('Mock server cloned');
         onClose();
       } catch (err) {
@@ -211,7 +221,7 @@ const CloneMockServerModal = ({
           </div>
 
           <p className="text-xs opacity-70 mt-4">
-            Clones mock responses and server settings.
+            Clones mock responses and server settings. The clone starts stopped.
           </p>
         </form>
       </Modal>

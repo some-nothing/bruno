@@ -7,10 +7,7 @@ import {
   IconNetwork
 } from '@tabler/icons';
 import { clearSelectedRequest } from 'providers/ReduxStore/slices/logs';
-import useStoredExchange from 'hooks/useStoredExchange';
 import QueryResponse from 'components/ResponsePane/QueryResponse/index';
-import LargeResponseWarning from 'components/ResponsePane/LargeResponseWarning';
-import { findItemInCollection } from 'utils/collections/index';
 import Network from 'components/ResponsePane/Timeline/TimelineItem/Network';
 import { sentHeadersFromTimeline } from 'utils/timeline';
 import StyledWrapper from './StyledWrapper';
@@ -86,7 +83,7 @@ const RequestTab = ({ request, response }) => {
   );
 };
 
-const ResponseTab = ({ response, request, collection, itemUid }) => {
+const ResponseTab = ({ response, request, collection }) => {
   return (
     <div className="tab-content">
       <div className="section">
@@ -118,13 +115,7 @@ const ResponseTab = ({ response, request, collection, itemUid }) => {
       <div className="section">
         <h4>Response Body</h4>
         <div className="response-body-container">
-          {response?.isBodyHeldBack ? (
-            <LargeResponseWarning
-              item={{ ...(collection && findItemInCollection(collection, itemUid)), requestSent: request, response }}
-              collectionUid={collection?.uid}
-              responseSize={response.size}
-            />
-          ) : response?.data || response?.dataBuffer ? (
+          {response?.data || response?.dataBuffer ? (
             <QueryResponse
               item={{ uid: uuid() }}
               collection={collection}
@@ -167,12 +158,11 @@ const RequestDetailsPanel = () => {
   const { selectedRequest } = useSelector((state) => state.logs);
   const collections = useSelector((state) => state.collections.collections);
   const [activeTab, setActiveTab] = useState('request');
-  const stored = useStoredExchange({ requestUid: selectedRequest?.requestUid, live: true });
 
   if (!selectedRequest) return null;
 
   const { data } = selectedRequest;
-  const { request, response } = stored.request ? stored : data;
+  const { request, response } = data;
 
   const collection = collections.find((c) => c.uid === selectedRequest.collectionUid);
 
@@ -190,7 +180,7 @@ const RequestDetailsPanel = () => {
       case 'request':
         return <RequestTab request={request} response={response} />;
       case 'response':
-        return <ResponseTab response={response} request={request} collection={collection} itemUid={selectedRequest.itemUid} />;
+        return <ResponseTab response={response} request={request} collection={collection} />;
       case 'network':
         return <NetworkTab response={response} />;
       default:

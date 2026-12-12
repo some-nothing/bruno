@@ -1,7 +1,7 @@
-export const sendNetworkRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
+export const sendNetworkRequest = async (item, collection, environment, runtimeVariables) => {
   return new Promise((resolve, reject) => {
     if (['http-request', 'graphql-request'].includes(item.type)) {
-      sendHttpRequest(item, collection, environment, runtimeVariables, workspaceUid)
+      sendHttpRequest(item, collection, environment, runtimeVariables)
         .then((response) => {
           // if there is an error, we return the response object as is
           if (response?.error) {
@@ -17,10 +17,10 @@ export const sendNetworkRequest = async (item, collection, environment, runtimeV
             size: response.size,
             status: response.status,
             statusText: response.statusText,
-            httpVersion: response.httpVersion,
             duration: response.duration,
             timeline: response.timeline,
-            stream: response.stream
+            stream: response.stream,
+            requestSent: response.requestSent
           });
         })
         .catch((err) => reject(err));
@@ -43,12 +43,12 @@ export const sendGrpcRequest = async (item, collection, environment, runtimeVari
   });
 };
 
-const sendHttpRequest = async (item, collection, environment, runtimeVariables, workspaceUid) => {
+const sendHttpRequest = async (item, collection, environment, runtimeVariables) => {
   return new Promise((resolve, reject) => {
     const { ipcRenderer } = window;
 
     ipcRenderer
-      .invoke('send-http-request', item, collection, environment, runtimeVariables, workspaceUid)
+      .invoke('send-http-request', item, collection, environment, runtimeVariables)
       .then(resolve)
       .catch(reject);
   });

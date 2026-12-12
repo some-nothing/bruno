@@ -11,6 +11,8 @@ import { normalizeMockTabType } from 'utils/mock-server/mock-tab-type';
 
 const MAX_RECENTLY_CLOSED_TABS = 50;
 
+export const NON_CLOSABLE_TAB_TYPES = ['workspaceOverview', 'workspaceEnvironments'];
+
 const ensureTabUid = (tab) => {
   if (!tab.uid) {
     tab.uid = uuid();
@@ -84,11 +86,11 @@ export const tabsSlice = createSlice({
         apiSpecPathname,
         tabName,
         responseName,
-        openInEditMode,
-        name
+        openInEditMode
       } = action.payload;
 
       const nonReplaceableTabTypes = [
+        'variables',
         'collection-runner',
         'environment-settings',
         'global-environment-settings',
@@ -172,7 +174,6 @@ export const tabsSlice = createSlice({
           ...(mockServerUid ? { mockServerUid } : {}),
           ...(apiSpecPathname ? { apiSpecPathname } : {}),
           ...(tabName ? { tabName } : {}),
-          ...(name ? { name } : {}),
           ...(responseName ? { responseName } : {}),
           ...(openInEditMode ? { openInEditMode: true } : {})
         };
@@ -202,7 +203,6 @@ export const tabsSlice = createSlice({
         tableColumnWidths: {},
         scriptPaneTab: null,
         docsEditing: false,
-        docsMarkdownMode: false,
         ...(uid ? { folderUid: uid } : {}),
         preview: preview !== undefined
           ? preview
@@ -215,7 +215,6 @@ export const tabsSlice = createSlice({
         ...(mockServerUid ? { mockServerUid } : {}),
         ...(apiSpecPathname ? { apiSpecPathname } : {}),
         ...(tabName ? { tabName } : {}),
-        ...(name ? { name } : {}),
         ...(responseName ? { responseName } : {}),
         ...(openInEditMode ? { openInEditMode: true } : {})
       });
@@ -227,9 +226,6 @@ export const tabsSlice = createSlice({
       if (tabExists) {
         state.activeTabUid = uid;
       }
-    },
-    clearActiveTab: (state) => {
-      state.activeTabUid = null;
     },
     switchTab: (state, action) => {
       if (!state.tabs || !state.tabs.length) {
@@ -337,13 +333,6 @@ export const tabsSlice = createSlice({
         tab.docsEditing = action.payload.docsEditing;
       }
     },
-    updateDocsMarkdownMode: (state, action) => {
-      const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
-
-      if (tab) {
-        tab.docsMarkdownMode = action.payload.docsMarkdownMode;
-      }
-    },
     updateGqlDocsOpen: (state, action) => {
       const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
 
@@ -444,7 +433,7 @@ export const tabsSlice = createSlice({
       // Exclude transient requests — they have no persisted file and can't be reopened
       // reopenable: false marks tabs closed because what they showed is gone
       const closedTabs = action.payload.reopenable === false ? [] : state.tabs.filter((t) =>
-        tabUids.includes(t.uid) && !t.isTransient
+        tabUids.includes(t.uid) && !NON_CLOSABLE_TAB_TYPES.includes(t.type) && !t.isTransient
       );
       if (closedTabs.length > 0) {
         state.recentlyClosedTabs.push(...closedTabs);
@@ -454,7 +443,9 @@ export const tabsSlice = createSlice({
         }
       }
 
-      state.tabs = filter(state.tabs, (t) => !tabUids.includes(t.uid));
+      state.tabs = filter(state.tabs, (t) =>
+        !tabUids.includes(t.uid) || NON_CLOSABLE_TAB_TYPES.includes(t.type)
+      );
 
       if (activeTab && state.tabs.length) {
         const { collectionUid } = activeTab;
@@ -467,13 +458,12 @@ export const tabsSlice = createSlice({
           const siblingTabs = filter(state.tabs, (t) => t.collectionUid === collectionUid);
 
           // if there are sibling tabs, set the active tab to the last sibling tab
-          // otherwise the workspace overview if open, else no active tab (start page) —
-          // never another collection's tab, which the tab bar isn't showing
+          // otherwise, set the active tab to the last tab in the list
           if (siblingTabs && siblingTabs.length) {
             state.activeTabUid = last(siblingTabs).uid;
           } else {
             const overviewTab = find(state.tabs, (t) => t.type === 'workspaceOverview');
-            state.activeTabUid = overviewTab ? overviewTab.uid : null;
+            state.activeTabUid = overviewTab ? overviewTab.uid : last(state.tabs).uid;
           }
         }
       }
@@ -493,7 +483,7 @@ export const tabsSlice = createSlice({
           state.activeTabUid = null;
         } else {
           const overviewTab = find(state.tabs, (t) => t.type === 'workspaceOverview');
-          state.activeTabUid = overviewTab ? overviewTab.uid : null;
+          state.activeTabUid = overviewTab ? overviewTab.uid : last(state.tabs).uid;
         }
       }
     },
@@ -506,25 +496,12 @@ export const tabsSlice = createSlice({
         console.error('Tab not found!');
       }
     },
-    // `openInEditMode` on a response-example tab is the live edit-mode state of that example.
-    setExampleEditMode: (state, action) => {
-      const { uid, editMode } = action.payload;
-      const tab = find(state.tabs, (t) => t.uid === uid);
+    // One-shot "just created" flag for response-example tabs — cleared after ResponseExample mounts.
+    clearOpenInEditMode: (state, action) => {
+      const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
       if (tab) {
-        if (editMode) {
-          tab.openInEditMode = true;
-        } else {
-          delete tab.openInEditMode;
-        }
+        delete tab.openInEditMode;
       }
-    },
-    clearExampleEditModesForItems: (state, action) => {
-      const { itemUids } = action.payload;
-      state.tabs.forEach((tab) => {
-        if (tab.openInEditMode && itemUids.includes(tab.itemUid)) {
-          delete tab.openInEditMode;
-        }
-      });
     },
     collapseRequestPane: (state, action) => {
       const tab = find(state.tabs, (t) => t.uid === action.payload.uid);
@@ -646,7 +623,7 @@ export const tabsSlice = createSlice({
         }
       });
 
-      if (!state.activeTabUid && activeTabWasInCollection) {
+      if (!state.activeTabUid) {
         state.activeTabUid = state.tabs.find((t) => t.collectionUid === collectionUid)?.uid || null;
       }
     },
@@ -692,7 +669,6 @@ export const tabsSlice = createSlice({
 export const {
   addTab,
   focusTab,
-  clearActiveTab,
   switchTab,
   updateRequestPaneTabWidth,
   updateRequestPaneTabHeight,
@@ -705,7 +681,6 @@ export const {
   updateResponseFilter,
   updateResponseFilterExpanded,
   updateDocsEditing,
-  updateDocsMarkdownMode,
   updateGqlDocsOpen,
   updateTableColumnWidths,
   updateScriptPaneTab,
@@ -717,8 +692,7 @@ export const {
   closeTabs,
   closeAllCollectionTabs,
   makeTabPermanent,
-  setExampleEditMode,
-  clearExampleEditModesForItems,
+  clearOpenInEditMode,
   collapseRequestPane,
   collapseResponsePane,
   expandRequestPane,

@@ -27,8 +27,7 @@ const StatusBadge = ({
   radius,
   leftSection,
   rightSection,
-  className = '',
-  'data-testid': testId
+  className = ''
 }) => {
   return (
     <StyledWrapper
@@ -37,7 +36,6 @@ const StatusBadge = ({
       $size={size}
       $radius={radius}
       className={className}
-      data-testid={testId}
     >
       {leftSection}
       {children}

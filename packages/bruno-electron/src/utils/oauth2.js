@@ -308,8 +308,9 @@ const getOAuth2AuthorizationCode = (request, codeChallenge, collectionUid) => {
     const { callbackUrl, clientId, authorizationUrl, scope, state, pkce, accessTokenUrl, additionalParameters } = oauth2;
     const useSystemBrowser = preferencesUtil.shouldUseSystemBrowser();
     const effectiveCallbackUrl = callbackUrl && callbackUrl.length ? callbackUrl : BRUNO_OAUTH2_CALLBACK_URL;
-    // Use the user-configured state if present, otherwise generate a cryptographically
-    // random one. The state is validated when the callback is received to prevent CSRF.
+    // Always append a cryptographically random nonce to the user-configured state
+    // (or generate a fully random one when none is set). The state is validated when
+    // the callback is received to prevent authorization code injection / CSRF.
     const effectiveState = generateState({ userState: state });
 
     const authorizationUrlWithQueryParams = new URL(authorizationUrl);
@@ -490,10 +491,14 @@ const getOAuth2TokenUsingClientCredentials = async ({ request, collectionUid, fo
   }
   axiosRequestConfig.data = qs.stringify(data);
   let debugInfo = { data: [] };
-  const { credentials, requestDetails } = await getCredentialsFromTokenUrl({ requestConfig: axiosRequestConfig, certsAndProxyConfig: certsAndProxyConfigForTokenUrl });
-  debugInfo.data.push(requestDetails);
-  credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
-  return { collectionUid, url, credentials, credentialsId, debugInfo };
+  try {
+    const { credentials, requestDetails } = await getCredentialsFromTokenUrl({ requestConfig: axiosRequestConfig, certsAndProxyConfig: certsAndProxyConfigForTokenUrl });
+    debugInfo.data.push(requestDetails);
+    credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+    return { collectionUid, url, credentials, credentialsId, debugInfo };
+  } catch (error) {
+    return Promise.reject(safeStringifyJSON(error?.response?.data));
+  }
 };
 
 // PASSWORD CREDENTIALS
@@ -636,10 +641,14 @@ const getOAuth2TokenUsingPasswordCredentials = async ({ request, collectionUid, 
   }
   axiosRequestConfig.data = qs.stringify(data);
   let debugInfo = { data: [] };
-  const { credentials, requestDetails } = await getCredentialsFromTokenUrl({ requestConfig: axiosRequestConfig, certsAndProxyConfig: certsAndProxyConfigForTokenUrl });
-  debugInfo.data.push(requestDetails);
-  credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
-  return { collectionUid, url, credentials, credentialsId, debugInfo };
+  try {
+    const { credentials, requestDetails } = await getCredentialsFromTokenUrl({ requestConfig: axiosRequestConfig, certsAndProxyConfig: certsAndProxyConfigForTokenUrl });
+    debugInfo.data.push(requestDetails);
+    credentials && persistOauth2Credentials({ collectionUid, url, credentials, credentialsId });
+    return { collectionUid, url, credentials, credentialsId, debugInfo };
+  } catch (error) {
+    return Promise.reject(safeStringifyJSON(error?.response?.data));
+  }
 };
 
 const refreshOauth2Token = async ({ requestCopy, collectionUid, certsAndProxyConfig }) => {
@@ -704,8 +713,8 @@ const generateCodeVerifier = () => {
 };
 
 // Build an OAuth2 state string to help prevent CSRF and forged auth codes.
-// A user-supplied state is trimmed and used if anything remains; a missing or
-// whitespace-only state falls back to a cryptographically random value.
+// If the user passes a state, it goes first; we append random bytes after it.
+// The user keeps their custom data, and the random suffix keeps the flow secure.
 const generateState = ({ userState }) => {
   const trimmedUserState = userState?.trim();
   if (trimmedUserState && trimmedUserState.length > 0) {

@@ -18,8 +18,7 @@ jest.mock('utils/ai', () => ({
     availableModels: [{ id: 'gpt-mock', label: 'GPT Mock', provider: 'mock' }]
   }),
   buildAiVariablesPayload: jest.fn(() => []),
-  buildAiRequestsPayload: jest.fn(() => []),
-  formatCopilotMultiplier: jest.fn(() => null)
+  buildAiRequestsPayload: jest.fn(() => [])
 }));
 
 jest.mock('components/AiChatSidebar/DiffView', () => () => null);

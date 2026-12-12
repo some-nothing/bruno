@@ -2,16 +2,10 @@ jest.mock('electron', () => ({
   app: { getPath: jest.fn(() => require('node:os').tmpdir()) }
 }));
 
-const mockIngestBatch = jest.fn();
-jest.mock('../search-index/ingest', () => ({
-  ingestBatch: (...args) => mockIngestBatch(...args)
-}));
-
-const mockStatus = { added: [], updated: [], removed: [] };
 jest.mock('./file-index', () => ({
   FileIndex: jest.fn().mockImplementation(() => ({
     entries: () => new Map(),
-    status: async () => mockStatus,
+    status: async () => ({ added: [], updated: [], removed: [] }),
     stage: jest.fn(),
     transaction: (fn) => fn(),
     clear: jest.fn(),
@@ -19,11 +13,9 @@ jest.mock('./file-index', () => ({
     close: jest.fn()
   }))
 }));
-const mockRun = jest.fn();
 jest.mock('../pool', () => ({
-  JobType: { ParseFile: 'parse-file' },
-  JobPriority: { search: 1, index: 3, mount: 5 },
-  getPool: () => ({ run: mockRun }),
+  JobType: {},
+  getPool: jest.fn(),
   destroyPool: jest.fn(async () => {})
 }));
 
@@ -96,27 +88,5 @@ describe('MountManager.unmount', () => {
 
     await expect(manager.unmount('col-1')).resolves.toBeUndefined();
     expect(mockRemoveWatcher).toHaveBeenCalledWith(collectionPath, win, 'col-1');
-  });
-});
-
-describe('MountManager reconcile', () => {
-  afterEach(() => {
-    mockStatus.added = [];
-    mockRun.mockReset();
-    mockIngestBatch.mockReset();
-  });
-
-  it('parses changed files at mount priority and writes them to the search index', async () => {
-    mockStatus.added = [{ relativePath: 'req.bru' }];
-    mockRun.mockResolvedValue({ relativePath: 'req.bru', mtime: 1n, hash: 'h', data: { name: 'Req' } });
-
-    const manager = new MountManager();
-    const { collectionPath } = await mountCollection(manager);
-
-    expect(mockRun).toHaveBeenCalledWith('parse-file', expect.objectContaining({ relativePath: 'req.bru' }), { priority: 5 });
-    expect(mockIngestBatch).toHaveBeenCalledWith({
-      parsed: [{ collectionPath, result: expect.objectContaining({ relativePath: 'req.bru' }) }],
-      removed: []
-    });
   });
 });

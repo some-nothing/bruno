@@ -8,23 +8,12 @@ import { browseDirectory } from 'providers/ReduxStore/slices/collections/actions
 import StyledWrapper from './StyledWrapper';
 import * as Yup from 'yup';
 import toast from 'react-hot-toast';
-import { IconTrash, IconUpload, IconChevronDown } from '@tabler/icons';
+import { IconTrash, IconUpload } from '@tabler/icons';
 import path from 'utils/common/path';
-import { MAX_PREVIEW_SIZE_LIMIT_MB } from '@usebruno/common';
 import { SettingsGroup, CheckboxSetting, SettingsField } from '../SettingsLayout';
-import MenuDropdown from 'ui/MenuDropdown';
-import StatusBadge from 'ui/StatusBadge';
-import InfoTip from 'components/InfoTip';
-
-const HTTP_VERSION_OPTIONS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'http1', label: 'HTTP/1.1' },
-  { id: 'http2', label: 'HTTP/2' }
-];
 
 const General = () => {
   const preferences = useSelector((state) => state.app.preferences);
-  const maxPreviewSizeMB = useSelector((state) => state.app.preferences.response.maxPreviewSizeMB);
   const dispatch = useDispatch();
   // The file input is hidden; the visible button forwards its click here.
   const inputFileCaCertificateRef = useRef();
@@ -40,7 +29,6 @@ const General = () => {
     }),
     storeCookies: Yup.boolean(),
     sendCookies: Yup.boolean(),
-    httpVersion: Yup.string(),
     timeout: Yup.mixed()
       .transform((value, originalValue) => {
         return originalValue === '' ? undefined : value;
@@ -71,14 +59,7 @@ const General = () => {
     oauth2: Yup.object({
       useSystemBrowser: Yup.boolean()
     }),
-    defaultLocation: Yup.string().max(1024),
-    response: Yup.object({
-      maxPreviewSizeMB: Yup.number()
-        .transform((value, originalValue) => (originalValue === '' ? undefined : value))
-        .typeError('Max response size must be a number')
-        .positive('Number must be greater than 0')
-        .max(MAX_PREVIEW_SIZE_LIMIT_MB, `Max response size must be ${MAX_PREVIEW_SIZE_LIMIT_MB} MB or less`)
-    })
+    defaultLocation: Yup.string().max(1024)
   });
 
   const formik = useFormik({
@@ -92,7 +73,6 @@ const General = () => {
         enabled: get(preferences, 'request.keepDefaultCaCertificates.enabled', true)
       },
       timeout: preferences.request.timeout,
-      httpVersion: get(preferences, 'request.httpVersion', 'http1'),
       storeCookies: get(preferences, 'request.storeCookies', true),
       sendCookies: get(preferences, 'request.sendCookies', true),
       autoSave: {
@@ -102,10 +82,7 @@ const General = () => {
       oauth2: {
         useSystemBrowser: get(preferences, 'request.oauth2.useSystemBrowser', false)
       },
-      defaultLocation: get(preferences, 'general.defaultLocation', ''),
-      response: {
-        maxPreviewSizeMB
-      }
+      defaultLocation: get(preferences, 'general.defaultLocation', '')
     },
     validationSchema: preferencesSchema,
     onSubmit: async (values) => {
@@ -133,7 +110,6 @@ const General = () => {
             enabled: newPreferences.keepDefaultCaCertificates.enabled
           },
           timeout: newPreferences.timeout,
-          httpVersion: newPreferences.httpVersion,
           storeCookies: newPreferences.storeCookies,
           sendCookies: newPreferences.sendCookies,
           oauth2: {
@@ -146,15 +122,9 @@ const General = () => {
         },
         general: {
           defaultLocation: newPreferences.defaultLocation
-        },
-        response: {
-          maxPreviewSizeMB: newPreferences.response.maxPreviewSizeMB ?? preferences.response.maxPreviewSizeMB
         }
       }))
-      .catch((err) => {
-        console.error(err);
-        toast.error('Failed to update preferences');
-      });
+      .catch((err) => console.log(err) && toast.error('Failed to update preferences'));
   }, [dispatch, preferences]);
 
   const handleSaveRef = useRef(handleSave);
@@ -215,58 +185,11 @@ const General = () => {
   const autoSaveIntervalTouched = get(formik.touched, 'autoSave.interval', false);
   const autoSaveError = autoSaveIntervalTouched ? formik.errors.autoSave?.interval : undefined;
   const timeoutError = formik.touched.timeout ? formik.errors.timeout : undefined;
-  const maxPreviewSizeError = formik.touched.response?.maxPreviewSizeMB ? formik.errors.response?.maxPreviewSizeMB : undefined;
 
   return (
     <StyledWrapper className="w-full">
       <div className="section-header">General Settings</div>
       <form className="bruno-form settings-form" onSubmit={formik.handleSubmit}>
-        <SettingsGroup title="Requests">
-          <SettingsField
-            label={(
-              <span className="inline-flex items-center gap-2">
-                HTTP Version
-                <StatusBadge status="info" size="xs">Beta</StatusBadge>
-              </span>
-            )}
-            htmlFor="httpVersion"
-            hint="Select the HTTP version to use for sending the request"
-          >
-            <MenuDropdown
-              items={HTTP_VERSION_OPTIONS.map((option) => ({
-                id: option.id,
-                label: option.label,
-                onClick: () => formik.setFieldValue('httpVersion', option.id)
-              }))}
-              selectedItemId={formik.values.httpVersion}
-              placement="bottom-start"
-              appendTo={() => document.body}
-              popperOptions={{ strategy: 'fixed' }}
-              sameWidth
-            >
-              <button type="button" className="http-version-trigger textbox" data-testid="general-http-version" id="httpVersion">
-                <span>{HTTP_VERSION_OPTIONS.find((option) => option.id === formik.values.httpVersion)?.label || 'HTTP/1.1'}</span>
-                <IconChevronDown className="caret" size={16} strokeWidth={1.5} />
-              </button>
-            </MenuDropdown>
-          </SettingsField>
-          <SettingsField label="Request Timeout (ms)" htmlFor="timeout" error={timeoutError}>
-            <input
-              id="timeout"
-              type="text"
-              name="timeout"
-              className="textbox numeric-input"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck="false"
-              onChange={formik.handleChange}
-              onBlur={formik.handleBlur}
-              value={formik.values.timeout}
-            />
-          </SettingsField>
-        </SettingsGroup>
-
         <SettingsGroup title="Certificates">
           <CheckboxSetting
             id="sslVerification"
@@ -387,25 +310,12 @@ const General = () => {
           </SettingsField>
         </SettingsGroup>
 
-        <SettingsGroup title="Response">
-          <SettingsField
-            label={(
-              <span className="inline-flex items-center">
-                Max Preview Size (in MB)
-                <InfoTip
-                  className="tooltip-mod"
-                  content="Higher limits may impact performance and memory usage."
-                  infotipId="max-preview-size-info"
-                />
-              </span>
-            )}
-            htmlFor="maxPreviewSizeMB"
-            error={maxPreviewSizeError}
-          >
+        <SettingsGroup title="Requests">
+          <SettingsField label="Request Timeout (ms)" htmlFor="timeout" error={timeoutError}>
             <input
-              id="maxPreviewSizeMB"
+              id="timeout"
               type="text"
-              name="response.maxPreviewSizeMB"
+              name="timeout"
               className="textbox numeric-input"
               autoComplete="off"
               autoCorrect="off"
@@ -413,10 +323,11 @@ const General = () => {
               spellCheck="false"
               onChange={formik.handleChange}
               onBlur={formik.handleBlur}
-              value={formik.values.response.maxPreviewSizeMB}
+              value={formik.values.timeout}
             />
           </SettingsField>
         </SettingsGroup>
+
         <SettingsGroup
           title="Default Location"
           description="Used as the default location for new workspaces and collections"

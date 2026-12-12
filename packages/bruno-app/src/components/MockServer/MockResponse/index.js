@@ -8,9 +8,9 @@ import {
   cancelMockResponseEditorEdit,
   setMockResponseEditMode
 } from 'providers/ReduxStore/slices/collections';
-import { loadMockResponses, startMockServer, syncMockServerState } from 'providers/ReduxStore/slices/mock-server/index';
+import { deleteMockResponse, loadMockResponses, startMockServer, syncMockServerState } from 'providers/ReduxStore/slices/mock-server/index';
 import { saveMockResponseEditor } from 'providers/ReduxStore/slices/mock-server/actions';
-import { updateResponsePaneTab } from 'providers/ReduxStore/slices/tabs';
+import { closeTabs, updateResponsePaneTab } from 'providers/ReduxStore/slices/tabs';
 import { resolveMockResponseLocation, resolveMockResponseCollection, resolveMockResponseEditorCollection, tryMockResponseRequest, buildDemoRequestFromRules, buildMockServerTryUrl } from 'utils/mock-server/mock-responses';
 import { shouldRebuildMockResponseEditor } from 'utils/mock-server/mock-responses/editor';
 import { newHttpRequest } from 'providers/ReduxStore/slices/collections/actions';
@@ -22,7 +22,6 @@ import {
   resolveMockServerWorkspacePath
 } from 'utils/mock-server/mock-server-instances';
 import ResponseExampleResponsePane from 'components/ResponseExample/ResponseExampleResponsePane';
-import DeleteMockResponseModal from './DeleteMockResponseModal';
 import MockResponseTopBar from './MockResponseTopBar';
 import MockResponseRequestPane from './MockResponseRequestPane';
 import StyledWrapper from 'components/ResponseExample/StyledWrapper';
@@ -96,7 +95,6 @@ const MockResponse = ({ instance, collection, responseUid }) => {
   const [dragging, setDragging] = useState(false);
   const [tryState, setTryState] = useState(null);
   const [isTrying, setIsTrying] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const dragOffset = useRef({ x: 0, y: 0 });
   const mainSectionRef = useRef(null);
 
@@ -236,6 +234,19 @@ const MockResponse = ({ instance, collection, responseUid }) => {
 
   const handleCancel = () => {
     dispatch(cancelMockResponseEditorEdit({ responseUid }));
+  };
+
+  const handleDelete = async () => {
+    try {
+      await dispatch(deleteMockResponse({
+        ...location,
+        responseUid
+      })).unwrap();
+      dispatch(closeTabs({ tabUids: [responseUid] }));
+      toast.success('Mock response deleted');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete mock response');
+    }
   };
 
   useEffect(() => {
@@ -381,14 +392,6 @@ const MockResponse = ({ instance, collection, responseUid }) => {
 
   return (
     <StyledWrapper className={`flex flex-col flex-grow relative ${dragging ? 'dragging' : ''} ${isVerticalLayout ? 'vertical-layout' : ''}`}>
-      {showDeleteModal ? (
-        <DeleteMockResponseModal
-          location={location}
-          response={storedResponse}
-          onClose={() => setShowDeleteModal(false)}
-        />
-      ) : null}
-
       <MockResponseTopBar
         item={item}
         collection={editorCollection}
@@ -397,8 +400,8 @@ const MockResponse = ({ instance, collection, responseUid }) => {
         onEditToggle={handleEditToggle}
         onSave={handleSave}
         onCancel={handleCancel}
-        onDelete={() => setShowDeleteModal(true)}
-        origin={editor.savedMockResponse?.origin}
+        onDelete={handleDelete}
+        copiedFrom={editor.savedMockResponse?.copiedFrom}
       />
 
       <section ref={mainSectionRef} className={`main wrapper flex mt-4 ${isVerticalLayout ? 'flex-col' : ''} flex-grow pb-4 relative overflow-auto scrollbar-hover`}>

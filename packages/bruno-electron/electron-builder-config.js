@@ -1,17 +1,37 @@
-require('dotenv').config({ path: process.env.DOTENV_PATH });
-
-const isBenchmark = process.env.BRUNO_BENCHMARK === 'true';
+/**
+ * Offline / air-gapped build config: macOS arm64 only.
+ *
+ * Differences from the upstream release config:
+ *  - only `dir` target (a plain Bruno.app). dmg / zip / pkg targets make electron-builder download extra
+ *    binaries (dmgbuild, 7zip) from GitHub; package the .app with `ditto` / `hdiutil` instead.
+ *  - arm64 only, no x64 / Windows / Linux targets.
+ *  - no Apple Developer ID signing, no notarization (needs apple.com). Ad-hoc signature by default;
+ *    set BRUNO_MAC_IDENTITY to an internal signing identity to override.
+ *  - no native module rebuild (every production native dependency ships prebuilt binaries),
+ *    so node headers are never downloaded.
+ *
+ * Environment variables:
+ *   BRUNO_VERSION        app version to stamp (e.g. 4.4.0). The package.json version is not the release version.
+ *   BRUNO_ELECTRON_DIST  path to a pre-downloaded electron-v<ver>-darwin-arm64.zip (or unpacked dir)
+ *   BRUNO_MAC_IDENTITY   codesign identity, default '-' (ad-hoc)
+ */
+const macIdentity = process.env.BRUNO_MAC_IDENTITY || '-';
+const isAdHoc = macIdentity === '-';
 
 const config = {
   appId: 'com.usebruno.app',
-  productName: isBenchmark ? 'Bruno Benchmark' : 'Bruno',
+  productName: 'Bruno',
   extraMetadata: {
+    ...(process.env.BRUNO_VERSION ? { version: process.env.BRUNO_VERSION } : {}),
     brunoBuild: {
-      benchmark: isBenchmark,
+      benchmark: false,
       builtAt: new Date().toISOString()
     }
   },
   electronVersion: '43.8.4',
+  ...(process.env.BRUNO_ELECTRON_DIST ? { electronDist: process.env.BRUNO_ELECTRON_DIST } : {}),
+  npmRebuild: false,
+  nodeGypRebuild: false,
   directories: {
     buildResources: 'resources',
     output: 'out'
@@ -23,33 +43,22 @@ const config = {
     }
   ],
   files: ['**/*'],
-  // ripgrep is spawned as a child process, which cannot execute from inside app.asar
-  asarUnpack: ['**/node_modules/@vscode/ripgrep-universal/bin/**'],
-  afterSign: 'notarize.js',
   mac: {
     artifactName: '${name}_${version}_${arch}_${os}.${ext}',
     category: 'public.app-category.developer-tools',
     target: [
       {
-        target: 'pkg',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'dmg',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'zip',
-        arch: ['x64', 'arm64']
+        target: 'dir',
+        arch: ['arm64']
       }
     ],
     icon: 'resources/icons/mac/icon.icns',
-    hardenedRuntime: true,
-    identity: 'Anoop MD (W7LPPWA48L)',
+    identity: macIdentity,
+    // ad-hoc signatures cannot satisfy hardened-runtime library validation
+    hardenedRuntime: !isAdHoc,
     entitlements: 'resources/entitlements.mac.plist',
     entitlementsInherit: 'resources/entitlements.mac.plist',
     notarize: false,
-    requirements: 'resources/app-requirements.txt',
     protocols: [
       {
         name: 'Bruno',
@@ -58,85 +67,6 @@ const config = {
         ]
       }
     ]
-  },
-  linux: {
-    artifactName: '${name}_${version}_${arch}_${os}.${ext}',
-    icon: 'resources/icons/png',
-    target: [
-      {
-        target: 'AppImage',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'deb',
-        arch: ['x64', 'arm64']
-      },
-      {
-        target: 'rpm',
-        arch: ['x64', 'arm64']
-      }
-    ],
-    protocols: [
-      {
-        name: 'Bruno',
-        schemes: ['bruno']
-      }
-    ],
-    category: 'Development',
-    desktop: {
-      entry: {
-        MimeType: 'x-scheme-handler/bruno;'
-      }
-    }
-  },
-  deb: {
-    // Docs: https://www.electron.build/configuration/linux#debian-package-options
-    depends: [
-      'libgtk-3-0',
-      'libnotify4',
-      'libnss3',
-      'libxss1',
-      'libxtst6',
-      'xdg-utils',
-      'libatspi2.0-0',
-      'libuuid1',
-      'libsecret-1-0',
-      'libasound2' // #1036
-    ]
-  },
-  // Bundle git so Snap/sandbox installs can find it (#5667)
-  snap: {
-    stagePackages: ['default', 'git'],
-    // electron-builder's app part strips usr/bin, so expose git from git-core
-    environment: {
-      PATH: '$SNAP/usr/lib/git-core:$SNAP/usr/sbin:$SNAP/usr/bin:$SNAP/sbin:$SNAP/bin:$PATH',
-      GIT_EXEC_PATH: '$SNAP/usr/lib/git-core'
-    }
-  },
-  win: {
-    artifactName: '${name}_${version}_${arch}_win.${ext}',
-    icon: 'resources/icons/win/icon.ico',
-    target: [
-      {
-        target: 'nsis',
-        arch: ['x64', 'arm64']
-      }
-    ],
-    signtoolOptions: {
-      publisherName: 'Bruno Software Inc'
-    }
-  },
-  nsis: {
-    include: 'resources/installer.nsh',
-    oneClick: false,
-    allowToChangeInstallationDirectory: true,
-    allowElevation: true,
-    createDesktopShortcut: true,
-    createStartMenuShortcut: true
-  },
-  pkg: {
-    installLocation: '/Applications',
-    isRelocatable: false
   }
 };
 

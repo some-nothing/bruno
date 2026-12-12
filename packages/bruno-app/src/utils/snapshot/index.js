@@ -14,6 +14,7 @@ const isObject = (value) => value && typeof value === 'object' && !Array.isArray
 
 const REQUEST_TAB_TYPES = new Set(['http-request', 'graphql-request', 'grpc-request', 'ws-request']);
 const SINGLETON_TAB_TYPES = new Set([
+  'variables',
   'collection-runner',
   'collection-settings',
   'collection-overview',
@@ -29,6 +30,7 @@ const SINGLETON_TAB_TYPES = new Set([
 
 const NON_REPLACEABLE_SINGLETON_TAB_TYPES = new Set([
   'collection-runner',
+  'variables',
   'openapi-sync',
   'openapi-spec',
   'mock-server'
@@ -36,8 +38,7 @@ const NON_REPLACEABLE_SINGLETON_TAB_TYPES = new Set([
 
 const IGNORED_TAB_TYPES = new Set([
   'v4-migration',
-  'changelog',
-  'variables'
+  'changelog'
 ]);
 
 export const WORKSPACE_TAB_UID_SUFFIX_BY_TYPE = {
@@ -172,9 +173,6 @@ const normalizeWorkspaceSnapshotEntry = (pathname, entry = {}) => {
     activeApiSpecTabPathname: typeof entry.activeApiSpecTabPathname === 'string'
       ? normalizePath(entry.activeApiSpecTabPathname) || null
       : null,
-    workspaceTabs: Array.isArray(entry.workspaceTabs)
-      ? entry.workspaceTabs.filter((type) => WORKSPACE_TAB_TYPES.has(type))
-      : [],
     collections
   };
 };
@@ -270,7 +268,6 @@ export const hydrateSnapshotLookups = (snapshot = {}) => {
         activeWorkspaceTabType: workspace.activeWorkspaceTabType,
         apiSpecTabs: workspace.apiSpecTabs,
         activeApiSpecTabPathname: workspace.activeApiSpecTabPathname,
-        workspaceTabs: workspace.workspaceTabs,
         collections: workspace.collections
       };
 

@@ -13,8 +13,7 @@ jest.mock('electron', () => ({
 
 jest.mock('../sqlite', () => ({ getStatements: jest.fn(), getFiles: jest.fn(), withSecureDelete: jest.fn((callback) => callback()) }));
 
-const MAX_PREVIEW_SIZE_MB = 10;
-const MAX_PREVIEW_SIZE_BYTES = MAX_PREVIEW_SIZE_MB * 1024 * 1024;
+const { MAX_RENDERABLE_RESPONSE_BYTES } = require('./index');
 
 const EVENT_DATA = { collectionUid: 'col-1', itemUid: 'item-1' };
 
@@ -39,14 +38,18 @@ describe('runner-exchange service', () => {
   const INLINE_MAX = 64;
   let opened;
   let filesDir;
-  let runnerExchanges;
+  let readRunnerExchange;
+  let storeRunnerExchange;
+  let saveRunnerResponseBody;
+  let clearRunnerResponses;
+  let clearAllRunnerResponses;
 
   const roundTrip = async ({ requestSent, responseReceived, disableParsingResponseJson }) => {
     if (requestSent) {
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent });
     }
-    await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, responseReceived, disableParsingResponseJson });
-    return runnerExchanges.read('run-1');
+    await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, responseReceived, disableParsingResponseJson });
+    return readRunnerExchange('run-1');
   };
 
   const responseWithBody = (body, headers = { 'content-type': 'application/json' }) => {
@@ -61,7 +64,7 @@ describe('runner-exchange service', () => {
     opened = createDatabase(':memory:', { filesDir, inlineMaxBytes: INLINE_MAX });
     getStatements.mockReturnValue(opened.statements);
     getFiles.mockReturnValue(opened.files);
-    ({ runnerExchanges } = require('./index'));
+    ({ readRunnerExchange, storeRunnerExchange, saveRunnerResponseBody, clearRunnerResponses, clearAllRunnerResponses } = require('./index'));
   });
 
   afterEach(() => {
@@ -74,20 +77,20 @@ describe('runner-exchange service', () => {
       opened.db._db.prepare('SELECT iteration_index FROM runner_responses WHERE request_uid = ?').get(requestUid).iteration_index;
 
     it('stores the iteration the request ran in', async () => {
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: { ...EVENT_DATA, iterationIndex: 2 }, requestSent: REQUEST_SENT });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: { ...EVENT_DATA, iterationIndex: 2 }, requestSent: REQUEST_SENT });
 
       expect(storedIterationIndex('run-1')).toBe(2);
     });
 
     it('stores the first iteration when the run has no iterations', async () => {
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
 
       expect(storedIterationIndex('run-1')).toBe(0);
     });
   });
 
   it('returns null when nothing was stored', async () => {
-    expect(await runnerExchanges.read('missing')).toBeNull();
+    expect(await readRunnerExchange('missing')).toBeNull();
   });
 
   it('rebuilds the parsed json body from the stored bytes', async () => {
@@ -143,65 +146,71 @@ describe('runner-exchange service', () => {
     expect(exchange.responseReceived).toEqual(responseReceived);
   });
 
-  // Reports the stored body of run-1 as `size` bytes, and returns a mock that records reads of it.
-  const fakeBodySize = (size) => {
-    const { bodyFileId } = opened.statements.execute('get_runner_response', { request_uid: 'run-1' });
-    const { findMany } = opened.files;
-    const readBody = jest.fn();
-    jest.spyOn(opened.files, 'findMany').mockImplementation((ids) => {
-      const found = findMany.call(opened.files, ids);
-      const bodyFile = found.get(bodyFileId);
-      if (bodyFile) found.set(bodyFileId, { ...bodyFile, size, read: readBody.mockImplementation(bodyFile.read) });
-      return found;
-    });
-    return readBody;
-  };
-
   describe('by body size', () => {
     const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
 
     const storeWithBodySize = async (size) => {
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
-      fakeBodySize(size);
+      const { stat } = opened.files;
+      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size }));
+      jest.spyOn(opened.files, 'read');
     };
 
-    it('returns a body right at the max preview size', async () => {
-      await storeWithBodySize(MAX_PREVIEW_SIZE_BYTES);
-
-      expect((await runnerExchanges.read('run-1', MAX_PREVIEW_SIZE_MB)).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
-    });
-
-    it('holds back a body over the max preview size the caller passes', async () => {
+    it('returns a body that is large but still renderable on demand', async () => {
       await storeWithBodySize(20 * 1024 * 1024);
 
-      expect((await runnerExchanges.read('run-1', 10)).responseReceived.dataBuffer).toBeNull();
-      expect((await runnerExchanges.read('run-1', 30)).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
+      const { responseReceived } = await readRunnerExchange('run-1');
+
+      expect(responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
+      expect(responseReceived.data).toEqual(JSON.parse(body));
+    });
+
+    it('returns a body right at the renderable limit', async () => {
+      await storeWithBodySize(MAX_RENDERABLE_RESPONSE_BYTES);
+
+      expect((await readRunnerExchange('run-1')).responseReceived.dataBuffer).toBe(Buffer.from(body).toString('base64'));
     });
   });
 
   describe('when the body is over the renderable limit', () => {
     const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
-    let readBody;
 
     beforeEach(async () => {
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
-      readBody = fakeBodySize(MAX_PREVIEW_SIZE_BYTES + 1);
+      const { stat } = opened.files;
+      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_RENDERABLE_RESPONSE_BYTES + 1 }));
+      jest.spyOn(opened.files, 'read');
     });
 
-    it('returns the request and the response metadata without the body', async () => {
-      const { requestSent, responseReceived } = await runnerExchanges.read('run-1', MAX_PREVIEW_SIZE_MB);
+    it('returns the metadata without the body', async () => {
+      const { responseReceived } = await readRunnerExchange('run-1');
 
-      expect(requestSent).toEqual(REQUEST_SENT);
       expect(responseReceived).toMatchObject({ status: 200, statusText: 'OK', size: body.length });
       expect(responseReceived.data).toBeNull();
       expect(responseReceived.dataBuffer).toBeNull();
-      expect(responseReceived).toMatchObject({ isBodyHeldBack: true, storedIn: 'runner', storedRequestUid: 'run-1' });
+      expect(responseReceived.storedRequestUid).toBe('run-1');
     });
 
     it('never reads the body file', async () => {
-      await runnerExchanges.read('run-1', MAX_PREVIEW_SIZE_MB);
+      const row = opened.statements.execute('get_runner_response', { request_uid: 'run-1' });
 
-      expect(readBody).not.toHaveBeenCalled();
+      await readRunnerExchange('run-1');
+
+      expect(opened.files.read).not.toHaveBeenCalledWith(row.body_file_id);
+    });
+
+    it('still returns the request', async () => {
+      expect((await readRunnerExchange('run-1')).requestSent).toEqual(REQUEST_SENT);
+    });
+
+    it('still saves the body via the stored request uid', async () => {
+      const { responseReceived } = await readRunnerExchange('run-1');
+      const destination = path.join(filesDir, 'saved', 'oversize.json');
+      fs.mkdirSync(path.dirname(destination));
+
+      await saveRunnerResponseBody(responseReceived.storedRequestUid, destination);
+
+      expect(fs.readFileSync(destination, 'utf8')).toBe(body);
     });
   });
 
@@ -217,7 +226,7 @@ describe('runner-exchange service', () => {
       const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
       await roundTrip({ responseReceived: responseWithBody(body) });
 
-      await runnerExchanges.saveBody('run-1', destination);
+      await saveRunnerResponseBody('run-1', destination);
 
       expect(fs.readFileSync(destination, 'utf8')).toBe(body);
     });
@@ -225,7 +234,7 @@ describe('runner-exchange service', () => {
     it('writes a body kept inline on the row', async () => {
       await roundTrip({ responseReceived: responseWithBody('{"ok":true}') });
 
-      await runnerExchanges.saveBody('run-1', destination);
+      await saveRunnerResponseBody('run-1', destination);
 
       expect(fs.readFileSync(destination, 'utf8')).toBe('{"ok":true}');
     });
@@ -233,20 +242,20 @@ describe('runner-exchange service', () => {
     it('writes an empty file for an empty body', async () => {
       await roundTrip({ responseReceived: { status: 204, headers: {}, data: '', dataBuffer: '' } });
 
-      await runnerExchanges.saveBody('run-1', destination);
+      await saveRunnerResponseBody('run-1', destination);
 
       expect(fs.readFileSync(destination, 'utf8')).toBe('');
     });
 
     it('fails when only the request was stored', async () => {
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
 
-      await expect(runnerExchanges.saveBody('run-1', destination)).rejects.toThrow('could not be found');
+      await expect(saveRunnerResponseBody('run-1', destination)).rejects.toThrow('could not be found');
       expect(fs.existsSync(destination)).toBe(false);
     });
 
     it('fails when nothing was stored', async () => {
-      await expect(runnerExchanges.saveBody('missing', destination)).rejects.toThrow('could not be found');
+      await expect(saveRunnerResponseBody('missing', destination)).rejects.toThrow('could not be found');
     });
   });
 
@@ -256,7 +265,7 @@ describe('runner-exchange service', () => {
     await roundTrip({ responseReceived: responseWithBody(body) });
 
     const row = opened.statements.execute('get_runner_response', { request_uid: 'run-1' });
-    const metadata = JSON.parse(Buffer.from(await opened.files.read(row.responseFileId)).toString());
+    const metadata = JSON.parse(Buffer.from(await opened.files.read(row.response_file_id)).toString());
     expect(metadata).not.toHaveProperty('data');
     expect(metadata).not.toHaveProperty('dataBuffer');
   });
@@ -269,7 +278,7 @@ describe('runner-exchange service', () => {
     it('stamps a new row in epoch seconds', async () => {
       const before = Math.floor(Date.now() / 1000);
 
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
 
       const { created_at, updated_at } = timestamps();
       expect(created_at).toBeGreaterThanOrEqual(before);
@@ -277,15 +286,15 @@ describe('runner-exchange service', () => {
     });
 
     it('keeps created_at and refreshes updated_at when the response is written', async () => {
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, requestSent: REQUEST_SENT });
       opened.db._db.prepare('UPDATE runner_responses SET created_at = 1, updated_at = 1').run();
 
-      await runnerExchanges.store({ requestUid: 'run-1', eventData: EVENT_DATA, responseReceived: responseWithBody('{"ok":true}') });
+      await storeRunnerExchange({ requestUid: 'run-1', eventData: EVENT_DATA, responseReceived: responseWithBody('{"ok":true}') });
 
       const { created_at, updated_at } = timestamps();
       expect(created_at).toBe(1);
       expect(updated_at).toBeGreaterThan(1);
-      expect((await runnerExchanges.read('run-1')).requestSent).toEqual(REQUEST_SENT);
+      expect((await readRunnerExchange('run-1')).requestSent).toEqual(REQUEST_SENT);
     });
   });
 
@@ -297,9 +306,9 @@ describe('runner-exchange service', () => {
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
       expect(fileRowCount()).toBe(3);
 
-      await runnerExchanges.clearForCollection('col-1');
+      await clearRunnerResponses('col-1');
 
-      expect(await runnerExchanges.read('run-1')).toBeNull();
+      expect(await readRunnerExchange('run-1')).toBeNull();
       expect(fileRowCount()).toBe(0);
       expect(fs.readdirSync(filesDir)).toHaveLength(0);
     });
@@ -307,12 +316,27 @@ describe('runner-exchange service', () => {
     it('clears every collection and its files at once', async () => {
       const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
-      await runnerExchanges.store({ requestUid: 'run-2', eventData: { collectionUid: 'col-2' }, responseReceived: responseWithBody('{"other":true}') });
+      await storeRunnerExchange({ requestUid: 'run-2', eventData: { collectionUid: 'col-2' }, responseReceived: responseWithBody('{"other":true}') });
 
-      await runnerExchanges.clearAll();
+      await clearAllRunnerResponses();
 
-      expect(await runnerExchanges.read('run-1')).toBeNull();
-      expect(await runnerExchanges.read('run-2')).toBeNull();
+      expect(await readRunnerExchange('run-1')).toBeNull();
+      expect(await readRunnerExchange('run-2')).toBeNull();
+      expect(fileRowCount()).toBe(0);
+      expect(fs.readdirSync(filesDir)).toHaveLength(0);
+    });
+
+    it('clears a download-only body file too', async () => {
+      const body = JSON.stringify({ items: Array.from({ length: 20 }, (_, i) => ({ id: i })) });
+      await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody(body) });
+      const { stat } = opened.files;
+      jest.spyOn(opened.files, 'stat').mockImplementation((id) => ({ ...stat.call(opened.files, id), size: MAX_RENDERABLE_RESPONSE_BYTES + 1 }));
+
+      expect((await readRunnerExchange('run-1')).responseReceived.storedRequestUid).toBe('run-1');
+
+      await clearAllRunnerResponses();
+
+      expect(await readRunnerExchange('run-1')).toBeNull();
       expect(fileRowCount()).toBe(0);
       expect(fs.readdirSync(filesDir)).toHaveLength(0);
     });
@@ -325,18 +349,18 @@ describe('runner-exchange service', () => {
       });
       await roundTrip({ requestSent: REQUEST_SENT, responseReceived: responseWithBody('{"ok":true}') });
 
-      await runnerExchanges.clearAll();
+      await clearAllRunnerResponses();
 
       expect(rowsDuringScrub).toBe(0);
     });
 
     it('leaves another collection alone', async () => {
       await roundTrip({ responseReceived: responseWithBody('{"ok":true}') });
-      await runnerExchanges.store({ requestUid: 'run-2', eventData: { collectionUid: 'col-2' }, responseReceived: responseWithBody('{"other":true}') });
+      await storeRunnerExchange({ requestUid: 'run-2', eventData: { collectionUid: 'col-2' }, responseReceived: responseWithBody('{"other":true}') });
 
-      await runnerExchanges.clearForCollection('col-1');
+      await clearRunnerResponses('col-1');
 
-      expect((await runnerExchanges.read('run-2')).responseReceived.data).toEqual({ other: true });
+      expect((await readRunnerExchange('run-2')).responseReceived.data).toEqual({ other: true });
     });
   });
 });

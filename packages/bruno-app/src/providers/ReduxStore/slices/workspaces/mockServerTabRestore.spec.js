@@ -33,14 +33,14 @@ const COLLECTION_PATH = `${WORKSPACE_PATH}/collections/pets`;
 
 const tabsSnapshot = {
   tabs: [
-    { type: 'collection-runner', accessor: 'type', permanent: true },
+    { type: 'variables', accessor: 'type', permanent: true },
     { type: 'mock-server', mockServerUid: 'mock-server-1', name: 'Pets Mock', permanent: true },
     { type: 'mock-response', mockServerUid: 'mock-server-1', responseUid: 'mock-response-1', name: 'Get pet', permanent: true }
   ],
   activeTab: { accessor: 'type::mockResponseUid', value: 'mock-response-1' }
 };
 
-const createStore = () => configureStore({
+const createStore = (mockServerEnabled) => configureStore({
   reducer: {
     workspaces: workspacesReducer,
     collections: collectionsReducer,
@@ -76,7 +76,7 @@ const createStore = () => configureStore({
         activeCollectionPathname: COLLECTION_PATH,
         startedAt: Date.now()
       },
-      preferences: {}
+      preferences: { beta: { 'mock-server': mockServerEnabled } }
     },
     tabs: { tabs: [], activeTabUid: null, recentlyClosedTabs: [] }
   }
@@ -97,12 +97,21 @@ describe('restoring a collection opened during snapshot hydration', () => {
     };
   });
 
-  it('reopens the saved mock response as the active tab', async () => {
-    const store = createStore();
+  it('does not reopen a saved mock response as the active tab when Mock Server is off', async () => {
+    const store = createStore(false);
 
     await store.dispatch(hydrateSnapshotForOpenedCollection(COLLECTION_PATH));
 
-    expect(openTabTypes(store)).toEqual(['collection-runner', 'mock-server', 'mock-response']);
+    expect(openTabTypes(store)).toEqual(['variables']);
+    expect(activeTabType(store)).not.toBe('mock-response');
+  });
+
+  it('reopens the saved mock response as the active tab when Mock Server is on', async () => {
+    const store = createStore(true);
+
+    await store.dispatch(hydrateSnapshotForOpenedCollection(COLLECTION_PATH));
+
+    expect(openTabTypes(store)).toEqual(['variables', 'mock-server', 'mock-response']);
     expect(activeTabType(store)).toBe('mock-response');
   });
 });
