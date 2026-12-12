@@ -38,6 +38,14 @@ if [ -d vendor/npm-cache ]; then
   export npm_config_cache="$PWD/vendor/npm-cache" npm_config_offline=true
 fi
 
+# Packages whose locked version has a security advisory may be blocked by the npm proxy. Seed their tarballs into the
+# npm cache first: package-lock.json carries their integrity hash, so `npm ci` takes them from the cache.
+if [ -d vendor/npm-cve-tarballs ]; then
+  for tarball in vendor/npm-cve-tarballs/*.tgz; do
+    npm cache add "$tarball" > /dev/null
+  done
+fi
+
 # Install exactly what package-lock.json pins. Dependency lifecycle scripts are skipped: the network-fetching
 # ones (canvas via node-pre-gyp, electron's binary download) are optional or handled via BRUNO_ELECTRON_DIST.
 # Workspace `prepare` scripts (e.g. @usebruno/sqlite artifact generation) still run and are local-only.

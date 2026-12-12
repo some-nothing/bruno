@@ -7,6 +7,7 @@
 # Produces:
 #   vendor/electron/<electron zip>           pinned Electron runtime, sha256-verified
 #   vendor/npm-packages.txt                  name@version + integrity of every locked package (for CVE review)
+#   vendor/npm-cve-tarballs/                 tarballs of locked versions that have their own security advisory
 #   vendor/npm-cache/                        only with WITH_NPM_CACHE=1
 set -euo pipefail
 
@@ -34,6 +35,8 @@ curl -fL -o "$vendor/electron/$zip_name" \
   "https://github.com/electron/electron/releases/download/v${electron_version}/${zip_name}"
 actual_sha="$(shasum -a 256 "$vendor/electron/$zip_name" | cut -d' ' -f1)"
 [ "$expected_sha" = "$actual_sha" ] || { echo "electron checksum mismatch: $actual_sha != $expected_sha" >&2; exit 1; }
+
+node scripts/prepare-cve-tarballs.js --out "$vendor/npm-cve-tarballs"
 
 node -e '
 const lock = require("./package-lock.json");

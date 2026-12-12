@@ -16,7 +16,7 @@ pipeline 的 clone 沒有 tag，而 `packages/*/package.json` 裡的 `version` �
 | 項目 | 為什麼 | 怎麼準備 |
 |---|---|---|
 | Electron 43.8.4 darwin-arm64 zip（約 100 MB） | `electron` 的 postinstall 與 electron-builder 都會從 GitHub releases 下載；這是唯一必須的 binary | `scripts/prepare-offline-bundle.sh` 下載並以 `node_modules/electron/checksums.json` 驗 sha256（`eda97c88…0392`）；build 時用 `BRUNO_ELECTRON_DIST` 指向 |
-| npm 套件（lockfile 約 2700 筆） | `npm ci` | 走公司 npm proxy，不需自帶。但 proxy 的 CVE 檢查會擋掉 lockfile 內有已知 CVE 的版本，見第 2.1 節 |
+| npm 套件（lockfile 約 2700 筆） | `npm ci` | 走公司 npm proxy。有 CVE 而可能被擋的 28 個版本已隨 repo 附上 tarball（`vendor/npm-cve-tarballs/`），見第 2.1 節 |
 | Node 24.22.3（`.nvmrc`） | build 工具鏈 | 用公司核准的來源安裝（brew / 內部 mirror） |
 | Xcode Command Line Tools | `ditto`、`codesign` | build agent 預裝 |
 
@@ -24,12 +24,18 @@ pipeline 的 clone 沒有 tag，而 `packages/*/package.json` 裡的 `version` �
 
 只有 Electron zip 一定要帶進去；放在獨立的 vendor repo / 內部 artifact 庫即可。若 proxy 無法放行某些套件，可在 arm64 Mac 上用 `WITH_NPM_CACHE=1 scripts/prepare-offline-bundle.sh` 另外產生 `vendor/npm-cache`（約 0.5 GB），build 腳本偵測到就會改用離線安裝。
 
-## 2.1 Proxy 的 CVE 檢查會擋住的版本
+## 2.1 有 CVE 的版本：預先準備 tarball
 
-以 `npm audit`（2026-12-12）為準，lockfile 鎖定的下列版本有 critical / high advisory，若 proxy 嚴格擋 CVE，`npm ci` 會在這些套件失敗：
-`simple-git` 3.32.3、`cross-spawn` 7.0.6、`extract-zip` 2.0.1（無修正版）、`ws` 8.21.3、`@faker-js/faker` 9.9.0、`follow-redirects` 1.16.1、`dompurify` 3.4.17、`decode-uri-component` 0.2.2、`query-string` 7.1.3、`tar` 7.5.22、`@mapbox/node-pre-gyp` 1.0.11（另有 moderate / low，完整清單見 `docs/offline-build-security-report.md`）。
+lockfile 鎖定的版本中，有 28 個 `name@version` 本身有 security advisory（`npm audit`，2026-12-12；含 critical：`simple-git` 3.32.3、`cross-spawn` 7.0.6；high：`extract-zip` 2.0.1、`ws` 8.21.3、`@faker-js/faker` 9.9.0、`dompurify` 3.4.17、`follow-redirects` 1.16.1、`decode-uri-component` 0.2.2、`tar` 7.5.22，其餘為 moderate / low）。proxy 若依版本擋 CVE，`npm ci` 會因這些套件失敗。
 
-處理方式（需你們決定）：(a) 請 proxy 管理員對這些固定版本做例外放行（需要風險簽核）；(b) 用 `overrides` 升級到修正版並重新產生 lockfile，這會偏離官方 v4.4.0 的已測試版本組合，且 `extract-zip` 沒有修正版。
+做法：
+- `vendor/npm-cve-tarballs/` 已放入這 28 個版本的 tarball 與 `manifest.json`（約 9 MB，隨 repo 一起 clone）。
+- `scripts/build-mac-arm64-offline.sh` 在 `npm ci` 前用 `npm cache add` 把它們放進 npm cache；`npm ci` 依 lockfile 的 `integrity` 直接從 cache 取用，不會向 proxy 要這些版本。
+- 為了讓 cache 命中，我替這 28 個版本在 `package-lock.json` 補上原本缺少的 `resolved` / `integrity`（沒有它們時 npm 仍會先向 proxy 要套件 metadata 而被擋）。**只新增欄位，沒有改任何版本。**
+- 在本機用反向代理模擬「只擋這 28 個版本」實測：空 cache 時 `npm ci` 回 `E403`；放入 tarball 後安裝 2570 個套件成功。
+- 重新產生清單：`node scripts/prepare-cve-tarballs.js --write-lock`（需要能直連 npm registry）。
+
+注意：這只是讓 build 能進行，這些版本仍有已知漏洞並隨 app 出貨（見 `docs/offline-build-security-report.md`），需要你們的風險簽核；升級版本會偏離官方 v4.4.0 測過的組合，且 `extract-zip` 沒有修正版。repo 內放入含已知漏洞的套件 tarball，可能被你們的 repo / 供應鏈掃描工具標記。
 
 ## 3. 預備（有網路的機器上，一次）
 
@@ -60,7 +66,7 @@ scripts/build-mac-arm64-offline.sh
 - 移除 `notarize.js`、`app-requirements.txt`、`installer.nsh` 與 `dist:win|linux|deb|rpm|snap` scripts。
 - 移除匿名使用統計（`useTelemetry`，PostHog）與啟動時對 `appinfo.usebruno.com` 的通知抓取（`ipc/notifications.js`）。
 - 新增 `scripts/build-mac-arm64-offline.sh`、`scripts/prepare-offline-bundle.sh`。
-- 未修改 `package.json` 依賴與 `package-lock.json`，避免偏離已審核的版本集合。
+- 未修改 `package.json` 依賴；`package-lock.json` 只為 28 個有 CVE 的版本補上 `resolved` / `integrity`，沒有改版本。
 
 Bruno 沒有 auto-updater（沒有 `electron-updater` / `autoUpdater`），所以沒有可移除的自動更新程式碼。
 

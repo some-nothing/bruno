@@ -69,4 +69,4 @@ npm 對這些項目無法驗證下載內容的雜湊，只能信任 registry / p
 
 ## 本報告未變更依賴
 
-為避免偏離已審核的版本集合，沒有修改 `package.json` 依賴或 `package-lock.json`。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
+沒有修改 `package.json` 依賴，也沒有改任何鎖定的版本；`package-lock.json` 只為有 advisory 的 28 個版本補上 `resolved` / `integrity`（見 `docs/offline-build.md` 2.1）。是否升級上表的套件（以及升級後重新審核），需要你們的 CVE 流程決定。
