@@ -16,7 +16,7 @@ pipeline 的 clone 沒有 tag，而 `packages/*/package.json` 裡的 `version` �
 | 項目 | 為什麼 | 怎麼準備 |
 |---|---|---|
 | Electron 43.8.4 darwin-arm64 zip（約 100 MB） | `electron` 的 postinstall 與 electron-builder 都會從 GitHub releases 下載；這是唯一必須的 binary | `scripts/prepare-offline-bundle.sh` 下載並以 `node_modules/electron/checksums.json` 驗 sha256（`eda97c88…0392`）；build 時用 `BRUNO_ELECTRON_DIST` 指向 |
-| npm 套件（lockfile 約 2700 筆） | `npm ci` | 走公司 npm proxy。有 CVE 的版本已升級；無法升級的 13 個版本隨 repo 附上 tarball（`vendor/npm-cve-tarballs/`），見第 2.1 節 |
+| npm 套件（lockfile 約 2700 筆） | `npm ci` | 走公司 npm proxy。有 CVE 的版本已升級；無法升級的 12 個版本隨 repo 附上 tarball（`vendor/npm-cve-tarballs/`），見第 2.1 節 |
 | Node 24.22.3（`.nvmrc`） | build 工具鏈 | 用公司核准的來源安裝（brew / 內部 mirror） |
 | Xcode Command Line Tools | `ditto`、`codesign` | build agent 預裝 |
 
@@ -39,16 +39,24 @@ pipeline 的 clone 沒有 tag，而 `packages/*/package.json` 裡的 `version` �
 | `fast-xml-parser`（moderate） | 5.11.0 → 5.12.1 | `overrides` |
 | `cross-spawn`（critical）、`follow-redirects`（high）、`moment`、`protobufjs`、`terser`、`@tiptap/core` | → 7.1.2、1.16.3、2.31.0、7.6.6、5.51.4、2.27.3 | `npm audit fix`（semver 範圍內） |
 | 根目錄 `@faker-js/faker`（high） | 移除 | 沒有任何程式使用 |
+| `bruno-common` / `bruno-requests` / `bruno-electron` 的 `@faker-js/faker` 9.9.0（high，GHSA-qxc2-j82w-r537） | 改用 repo 內的修補版 `@usebruno/faker-patched@9.9.0-bruno.1` | 見下方「faker 修補版」 |
 
 升級後驗證：全部 shared package + renderer 建置通過；`bruno-common`（749）、`bruno-requests`（544）、`bruno-app`（3455）測試全過；`bruno-electron` 與 `bruno-js` 各只剩 1–2 個與升級無關、受執行環境影響的測試失敗（連外網路 / root 權限）。
 
-**仍有 advisory、無法升級的版本（`vendor/npm-cve-tarballs/`，13 個 tarball，約 3 MB）：**
+**faker 修補版（`vendor/faker-patched/`）：**
 
-- `@faker-js/faker` 9.9.0（high）：修正版 10.x 是純 ESM，專案是 CJS，升級會讓 Jest 載入失敗，且 `mock-example-generator.js` 的 `try { require('@faker-js/faker') } catch` 會**靜默失效**。有漏洞的 `helpers.fake` 在專案內沒有被呼叫。
+- 漏洞：`@faker-js/faker <= 10.4.0` 的 `helpers.fake()` 以 `{{a.b.c(args)}}` 逐層取屬性，沒有擋原型鏈（`constructor`、`__proto__` 等），GHSA-qxc2-j82w-r537。修正版 10.x 是純 ESM，專案是 CJS（Jest 無法載入，`mock-example-generator.js` 的 `try { require } catch` 會靜默失效），不能直接升級。
+- 作法：由原版 9.9.0 tarball（`vendor/faker-patched/source/`）以 `scripts/build-patched-faker.js` 產生修補版：屬性走訪函式拒絕 `Object.prototype` 上的名稱與 `prototype`（cjs / esm 兩份 bundle 都改）。faker 內建 pattern 只用 module / method 名稱，輸出不變：267 個公開方法在相同 seed 下逐一比對，修補前後結果相同；`$random*` 動態變數、mock server 範例、gRPC 範例訊息功能不變。
+- **版本識別**：套件改名為 `@usebruno/faker-patched`、版本 `9.9.0-bruno.1`，**沒有**偽裝成官方 `@faker-js/faker` 的修正版（偽裝成 10.x 會讓日後稽核者誤以為內容是官方修正版）。`package.json` 以 `"@faker-js/faker": "file:../../vendor/faker-patched/….tgz"` 的別名引用，程式內的 `import '@faker-js/faker'` 不用改；因 tarball 內建的名稱不同，`npm audit` 與依賴掃描看到的是 `@usebruno/faker-patched`，不會比對到該 advisory。
+- 風險：這是我們自己維護的 fork。若你們的資安流程要求「版本號 ≥ 官方修正版」才放行，需要把它登記為例外（vendored patch），不應改成假的版本號。之後要升級請看 `AGENTS.md`。
+- 測試：`packages/bruno-common/src/utils/faker-patch.spec.ts`（原型鏈表達式必須被拒絕）。我沒有在 9.9.0 上實際重現出任意程式碼執行（公開的 `constructor.constructor` 路徑在 9.9.0 因為函式會被先呼叫而走不通），修補是依 advisory 的描述封住原型鏈走訪，**不是**已驗證的 exploit 修復。
+
+**仍有 advisory、無法升級的版本（`vendor/npm-cve-tarballs/`，12 個 tarball，約 1 MB）：**
+
 - moderate / low：`glob`（5 個版本）、`minimatch`（2）、`css-what`、`i18next` 24（修正需跨大版本）、`uuid` 10（修正版為純 ESM）、`elliptic`、`@ai-sdk/provider-utils`。其中 glob / minimatch / css-what / elliptic 屬 build 工具鏈或 dev 依賴。
 - `@usebruno/cli` 的 critical 是 audit 把 workspace 原始碼（`packages/bruno-cli`）誤判成已發佈套件，不需處理。
 
-proxy 若依版本擋 CVE，這 13 個版本會被擋。做法：`scripts/build-mac-arm64-offline.sh` 在 `npm ci` 前用 `npm cache add` 把 tarball 放進 npm cache；lockfile 已為這些條目補上 `resolved` / `integrity`（沒有它們時 npm 仍會先向 proxy 要 metadata 而被擋），`npm ci` 因而直接從 cache 取用。已用本機反向代理模擬「只擋這 13 個版本」實測：空 cache 時 `E403`，放入 tarball 後安裝 2554 個套件成功。
+proxy 若依版本擋 CVE，這 12 個版本會被擋。做法：`scripts/build-mac-arm64-offline.sh` 在 `npm ci` 前用 `npm cache add` 把 tarball 放進 npm cache；lockfile 已為這些條目補上 `resolved` / `integrity`（沒有它們時 npm 仍會先向 proxy 要 metadata 而被擋），`npm ci` 因而直接從 cache 取用。已用本機反向代理模擬「只擋這批版本」實測：空 cache 時 `E403`，放入 tarball 後安裝 2554 個套件成功。
 
 重新產生：`node scripts/prepare-cve-tarballs.js --write-lock`（需要能直連 npm registry）。repo 內含已知漏洞的套件 tarball，可能被你們的供應鏈掃描工具標記。
 
